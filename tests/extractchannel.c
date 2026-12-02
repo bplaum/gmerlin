@@ -73,8 +73,7 @@ int main(int argc, char ** argv)
   bg_plugins_init();
   
   /* Load input image */
-  in_frame = bg_plugin_registry_load_image(bg_plugin_reg,
-                                           argv[1],
+  in_frame = bg_plugin_registry_load_image(argv[1],
                                            &in_format, NULL);
   
   if(!in_frame)
@@ -133,8 +132,7 @@ int main(int argc, char ** argv)
                    gavl_pixelformat_to_string(tmp_format.pixelformat),
                    channels[j].name);
 
-      bg_plugin_registry_save_image(bg_plugin_reg,
-                                    tmp_string,
+      bg_plugin_registry_save_image(tmp_string,
                                     out_frame, &out_format,
                                     NULL);
 

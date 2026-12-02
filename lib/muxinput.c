@@ -394,7 +394,7 @@ bg_plugin_handle_t * bg_input_plugin_load_mux(const gavl_array_t * arr, const ga
 
     uri = gavl_string_array_get(arr, i);
     
-    track = bg_plugin_registry_load_media_info(bg_plugin_reg, uri,
+    track = bg_plugin_registry_load_media_info(uri,
                                                BG_INPUT_FLAG_SELECT_TRACK);
 
     if(!track)

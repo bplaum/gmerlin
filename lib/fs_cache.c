@@ -380,7 +380,7 @@ static void add_to_db(bg_mdb_fs_cache_t * c, const char * path, const char * kla
   else
     {
     
-    if(!(mi = bg_plugin_registry_load_media_info(bg_plugin_reg, path, 0)) ||
+    if(!(mi = bg_plugin_registry_load_media_info(path, 0)) ||
        !gavl_get_num_tracks(mi))
       {
       /* Unsupported file */

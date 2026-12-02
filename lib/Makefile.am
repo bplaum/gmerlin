@@ -171,7 +171,6 @@ objectcache.c \
 osd.c \
 ov.c \
 parameter.c \
-parameter_xml.c \
 player.c \
 player_input.c \
 player_oa.c \

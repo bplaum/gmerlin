@@ -157,7 +157,7 @@ void bg_cmdline_print_help(char * argv0);
 /* Commandline -> Config registry and parameters */
 
 
-void bg_cmdline_print_help_parameters(const bg_parameter_info_t * parameters);
+void bg_cmdline_print_help_params(const gavl_dictionary_t * params);
 
 
 void bg_cmdline_print_version(const char * application);

@@ -749,11 +749,11 @@ static int handle_dlg_message(void * data, gavl_msg_t * msg)
 
           if(!ctx)
             return 1;
-
+#if 0
           fprintf(stderr, "Parameter: %s %s\n", ctx, name);
           gavl_value_dump(&val, 2);
           fprintf(stderr, "\n");
-          
+#endif     
           if(gavl_string_starts_with(ctx, PREFS_PREFIX))
             {
             if(name)
@@ -1093,20 +1093,16 @@ static void action_delete(GSimpleAction *action, GVariant *param, gpointer user_
 
 static void init_encoder_config(bg_cfg_ctx_t * ctx, const char * name)
   {
+  gavl_dictionary_t * param;
   bg_cfg_ctx_init(ctx, NULL, name, "Encoder plugin", NULL, NULL);
 
-  ctx->parameters_priv = calloc(2, sizeof(*ctx->parameters_priv));
-  ctx->parameters_priv[0].name = gavl_strdup("plugin");
-  ctx->parameters_priv[0].long_name = gavl_strdup("Format");
-  ctx->parameters_priv[0].type = GAVL_PARAMETER_MULTI_MENU;
-  ctx->parameters_priv[0].flags = GAVL_PARAMETER_SORT_OPTIONS;
-  
-  bg_plugin_registry_set_parameter_info(bg_plugin_reg, 
-                                        BG_PLUGIN_ENCODER, BG_PLUGIN_FILE,
-                                        &ctx->parameters_priv[0]);
-
-  ctx->parameters = ctx->parameters_priv;
-
+  ctx->params = &ctx->params_priv;
+  param = gavl_parameter_append_param(&ctx->params_priv,
+                                      "plugin", TRS("Format"),
+                                      GAVL_PARAMETER_MULTI_MENU);
+  bg_plugin_registry_set_parameter_info(BG_PLUGIN_ENCODER, BG_PLUGIN_FILE,
+                                        param);
+  gavl_parameter_sort_options(param);
   
   }
 
@@ -1248,6 +1244,7 @@ static void add_stream_config(const bg_plugin_info_t * enc_info,
                               gavl_stream_type_t type, int idx, GtkTreeIter * parent)
   {
   bg_cfg_ctx_t ctx;
+  const gavl_dictionary_t * params;
   switch(type)
     {
     case GAVL_STREAM_AUDIO:
@@ -1273,12 +1270,13 @@ static void add_stream_config(const bg_plugin_info_t * enc_info,
       bg_gtk_config_dialog_add_section(dlg, &ctx, parent);
       bg_cfg_ctx_free(&ctx);
 
-      if(enc_info && enc_info->audio_parameters)
+      if(enc_info && (params = bg_plugin_info_get_audio_parameters(enc_info)))
         {
         bg_cfg_ctx_init(&ctx,
-                        enc_info->audio_parameters,
+                        NULL,
                         NULL,
                         "Encoder", NULL, NULL);
+        ctx.params = params;
         ctx.sink = ad->dlg_sink;
         ctx.name = gavl_sprintf("%s:%d:%s", STREAM_AUDIO, idx, BG_TRACK_CONFIG_ENCODER);
         ctx.s = bg_track_get_config_nc(stream, BG_TRACK_CONFIG_ENCODER);
@@ -1311,12 +1309,13 @@ static void add_stream_config(const bg_plugin_info_t * enc_info,
       bg_gtk_config_dialog_add_section(dlg, &ctx, parent);
       bg_cfg_ctx_free(&ctx);
 
-      if(enc_info && enc_info->video_parameters)
+      if(enc_info && (params = bg_plugin_info_get_video_parameters(enc_info)))
         {
         bg_cfg_ctx_init(&ctx,
-                        enc_info->video_parameters,
+                        NULL,
                         NULL,
                         "Encoder", NULL, NULL);
+        ctx.params = params;
         ctx.sink = ad->dlg_sink;
         ctx.name = gavl_sprintf("%s:%d:%s", STREAM_VIDEO, idx, BG_TRACK_CONFIG_ENCODER);
         ctx.s = bg_track_get_config_nc(stream, BG_TRACK_CONFIG_ENCODER);
@@ -1340,12 +1339,13 @@ static void add_stream_config(const bg_plugin_info_t * enc_info,
       bg_gtk_config_dialog_add_section(dlg, &ctx, parent);
       bg_cfg_ctx_free(&ctx);
 
-      if(enc_info && enc_info->text_parameters)
+      if(enc_info && (params = bg_plugin_info_get_text_parameters(enc_info)))
         {
         bg_cfg_ctx_init(&ctx,
-                        enc_info->text_parameters,
+                        NULL,
                         NULL,
                         "Encoder", NULL, NULL);
+        ctx.params = params;
         ctx.sink = ad->dlg_sink;
         ctx.s = bg_track_get_config_nc(stream, BG_TRACK_CONFIG_ENCODER);
         ctx.name = gavl_sprintf("%s:%d:%s", STREAM_TEXT, idx, BG_TRACK_CONFIG_ENCODER);
@@ -1367,12 +1367,13 @@ static void add_stream_config(const bg_plugin_info_t * enc_info,
       bg_gtk_config_dialog_add_section(dlg, &ctx, parent);
       bg_cfg_ctx_free(&ctx);
       
-      if(enc_info && enc_info->overlay_parameters)
+      if(enc_info && (params = bg_plugin_info_get_overlay_parameters(enc_info)))
         {
         bg_cfg_ctx_init(&ctx,
-                        enc_info->overlay_parameters,
+                        NULL,
                         NULL,
                         "Encoder", NULL, NULL);
+        ctx.params = params;
         ctx.sink = ad->dlg_sink;
         ctx.s = bg_track_get_config_nc(stream, BG_TRACK_CONFIG_ENCODER);
         ctx.name = gavl_sprintf("%s:%d:%s", STREAM_OVERLAY, idx, BG_TRACK_CONFIG_ENCODER);

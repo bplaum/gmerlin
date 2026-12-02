@@ -176,7 +176,7 @@ static int open_plstream(void * priv, const char * file)
   gavl_dictionary_init(&vars);
   gavl_url_get_vars(real_file, &vars);
   
-  if(!(mi = bg_plugin_registry_load_media_info(bg_plugin_reg, real_file, 0)))
+  if(!(mi = bg_plugin_registry_load_media_info(real_file, 0)))
     {
     free(real_file);
     return 0;
@@ -539,7 +539,7 @@ bg_plugin_info_t * bg_plstream_get_info(void)
   gavl_array_t * proto;
   
   ret = bg_plugin_info_create(&plstream_plugin.common);
-  proto = bg_plugin_info_set_protocols(ret);
+  proto = bg_plugin_info_get_protocols_nc(ret);
   gavl_string_array_add(proto, "plstream");
   return ret;
   }

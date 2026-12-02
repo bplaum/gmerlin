@@ -23,8 +23,6 @@
 #ifndef BG_PARAMETER_H_INCLUDED
 #define BG_PARAMETER_H_INCLUDED
 
-#include <libxml/tree.h>
-#include <libxml/parser.h>
 
 #include <gavl/gavl.h>
 #include <gavl/value.h>
@@ -193,29 +191,6 @@ bg_parameter_find(const bg_parameter_info_t * info,
 const bg_parameter_info_t *
 bg_parameter_find_in_array(const bg_parameter_info_t * info,
                            const char * name);
-
-
-/** \brief Convert a libxml2 node into a parameter array
- *  \param xml_doc Pointer to the xml document
- *  \param xml_parameters Pointer to the xml node containing the parameters
- *  \returns A newly allocated array
- *
- *  See the libxml2 documentation for more infos
- */
-
-
-bg_parameter_info_t * bg_xml_2_parameters(xmlDocPtr xml_doc,
-                                          xmlNodePtr xml_parameters);
-
-/** \brief Convert a parameter array into a libxml2 node
- *  \param info Parameter array
- *  \param xml_parameters Pointer to the xml node for the parameters
- *
- *  See the libxml2 documentation for more infos
- */
-
-void
-bg_parameters_2_xml(const bg_parameter_info_t * info, xmlNodePtr xml_parameters);
 
 /** \brief Dump a parameter array into a xml file
  *  \param info Parameter array

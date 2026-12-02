@@ -1202,7 +1202,7 @@ int bg_player_handle_command(void * priv, gavl_msg_t * command)
             stop_cmd(player, BG_PLAYER_STATUS_STOPPED);
             /* Load media info and add to tracklist */
 
-            if(!(mi = bg_plugin_registry_load_media_info(bg_plugin_reg, uri, 0)))
+            if(!(mi = bg_plugin_registry_load_media_info(uri, 0)))
               break;
 
             gavl_url_get_vars_c(uri, &vars);

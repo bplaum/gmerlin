@@ -248,14 +248,16 @@ bg_video_filter_chain_set_parameter(void * data, const char * name,
           {
           if(ch->filters)
             {
+            const gavl_dictionary_t * params;
             f = ch->filters + i;
         
-            if(f->plugin->common.set_parameter && f->handle->info->parameters)
+            if(f->plugin->common.set_parameter &&
+               (params = f->plugin->common.get_params(f->handle->priv)))
               {
-              bg_cfg_section_apply(val->v.array->entries[i].v.dictionary,
-                                   f->handle->info->parameters,
-                                   f->plugin->common.set_parameter,
-                                   f->handle->priv);
+              bg_cfg_section_apply_params(val->v.array->entries[i].v.dictionary,
+                                          params,
+                                          f->plugin->common.set_parameter,
+                                          f->handle->priv);
               if(f->plugin->need_restart && f->plugin->need_restart(f->handle->priv))
                 ch->need_restart = 1;
 

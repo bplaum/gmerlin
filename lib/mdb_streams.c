@@ -3555,7 +3555,7 @@ static int import_m3u(bg_mdb_backend_t * b, int64_t source_id, const char * uri)
   //  const gavl_dictionary_t * m;
   
   int stations_added = 0;
-  gavl_dictionary_t * mi = bg_plugin_registry_load_media_info(bg_plugin_reg, uri, 0);
+  gavl_dictionary_t * mi = bg_plugin_registry_load_media_info(uri, 0);
 
   gavl_log(GAVL_LOG_INFO, LOG_DOMAIN, "Importing stations from %s", uri);
   

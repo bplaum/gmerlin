@@ -51,7 +51,7 @@ int main(int argc, char ** argv)
   bg_plugins_init();
   
   frame_1 =
-    bg_plugin_registry_load_image(bg_plugin_reg, argv[1], &format_1, NULL);  
+    bg_plugin_registry_load_image(argv[1], &format_1, NULL);  
   if(!frame_1)
     {
     fprintf(stderr, "Cannot open %s\n", argv[1]);
@@ -59,7 +59,7 @@ int main(int argc, char ** argv)
     }
   
   frame_2 =
-    bg_plugin_registry_load_image(bg_plugin_reg, argv[2], &format_2, NULL);
+    bg_plugin_registry_load_image(argv[2], &format_2, NULL);
   if(!frame_2)
     {
     fprintf(stderr, "Cannot open %s\n", argv[2]);
@@ -84,8 +84,7 @@ int main(int argc, char ** argv)
                            frame_2,
                            &format_1);
 
-  bg_plugin_registry_save_image(bg_plugin_reg,
-                                argv[3],
+  bg_plugin_registry_save_image(argv[3],
                                 frame_3,
                                 &format_1, &m);
 

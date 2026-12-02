@@ -45,184 +45,181 @@
 #define RUN_ADDING      "%run_adding"
 #define RUN_ADDING_GAIN "%run_adding_gain"
 
-static bg_parameter_info_t * 
-create_parameters(const LADSPA_Descriptor * desc)
+static void
+create_parameters(const LADSPA_Descriptor * desc, gavl_dictionary_t * ret)
   {
-  int num_parameters = 0;
-  int index;
   int i;
-  bg_parameter_info_t * ret;
   int is_int;
-  float val_default = 0.0;
+  double val_default = 0.0;
+  int num_digits;
+
+  gavl_parameter_type_t type = -1;
+  gavl_value_t val_min;
+  gavl_value_t val_max;
+  
+  gavl_dictionary_t * param;
   
   for(i = 0; i < desc->PortCount; i++)
     {
-    if(LADSPA_IS_PORT_INPUT(desc->PortDescriptors[i]) &&
-       LADSPA_IS_PORT_CONTROL(desc->PortDescriptors[i]))
-      num_parameters++;
-    }
-  if(desc->set_run_adding_gain)
-    num_parameters++;
-  if(desc->run_adding)
-    num_parameters++;
-  
-  if(!num_parameters)
-    return NULL;
-
-  
-  index = 0;
-  ret = calloc(num_parameters+1, sizeof(*ret));
-  
-  for(i = 0; i < desc->PortCount; i++)
-    {
-    if(LADSPA_IS_PORT_INPUT(desc->PortDescriptors[i]) &&
-       LADSPA_IS_PORT_CONTROL(desc->PortDescriptors[i]))
-      {
-      is_int = 0;
+    if(!LADSPA_IS_PORT_INPUT(desc->PortDescriptors[i]) ||
+       !LADSPA_IS_PORT_CONTROL(desc->PortDescriptors[i]))
+      continue;
       
-      ret[index].name =      gavl_sprintf("%s", desc->PortNames[i]);
-      ret[index].long_name = gavl_sprintf("%s", desc->PortNames[i]);
-
-      if(desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_TOGGLED)
-        {
-        is_int = 1;
-        ret[index].type = BG_PARAMETER_CHECKBUTTON;
-
-        if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_DEFAULT_MASK) ==
-           LADSPA_HINT_DEFAULT_1)
-          gavl_value_set_int(&ret[index].val_default, 1);
-        }
-      else if(desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_INTEGER)
-        {
-        is_int = 1;
-        if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_BOUNDED_BELOW) &&
-           (desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_BOUNDED_ABOVE))
-          {
-          ret[index].type = BG_PARAMETER_SLIDER_INT;
-          gavl_value_set_int(&ret[index].val_min, (int)(desc->PortRangeHints[i].LowerBound));
-          gavl_value_set_int(&ret[index].val_min, (int)(desc->PortRangeHints[i].UpperBound));
-          }
-        else
-          ret[index].type = BG_PARAMETER_INT;
-        }
-      else if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_BOUNDED_BELOW) &&
-              (desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_BOUNDED_ABOVE))
-        {
-        ret[index].type = BG_PARAMETER_SLIDER_FLOAT;
-        gavl_value_set_float(&ret[index].val_min, desc->PortRangeHints[i].LowerBound);
-        gavl_value_set_float(&ret[index].val_max, desc->PortRangeHints[i].UpperBound);
-        ret[index].num_digits = 3;
-        }
-      else
-        {
-        ret[index].type = BG_PARAMETER_FLOAT;
-        ret[index].num_digits = 3;
-        }
-      
-      if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_DEFAULT_MASK) ==
-         LADSPA_HINT_DEFAULT_MINIMUM)
-        val_default = desc->PortRangeHints[i].LowerBound;
-      else if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_DEFAULT_MASK) ==
-              LADSPA_HINT_DEFAULT_MAXIMUM)
-        val_default = desc->PortRangeHints[i].UpperBound;
-      else if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_DEFAULT_MASK) ==
-              LADSPA_HINT_DEFAULT_LOW)
-        {
-        if(desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_LOGARITHMIC)
-          {
-          val_default =
-            exp(log(desc->PortRangeHints[i].LowerBound) * 0.75 +
-                log(desc->PortRangeHints[i].UpperBound) * 0.25);
-          }
-        else
-          {
-          val_default = 
-            desc->PortRangeHints[i].LowerBound * 0.75 +
-            desc->PortRangeHints[i].UpperBound * 0.25;
-          }
-        }
-      else if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_DEFAULT_MASK) ==
-              LADSPA_HINT_DEFAULT_MIDDLE)
-        {
-        if(desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_LOGARITHMIC)
-          {
-          val_default =
-            sqrt(desc->PortRangeHints[i].LowerBound *
-                 desc->PortRangeHints[i].UpperBound);
-          }
-        else
-          {
-          val_default = 
-            0.5 * (desc->PortRangeHints[i].LowerBound +
-            desc->PortRangeHints[i].UpperBound);
-          }
-        }
-      else if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_DEFAULT_MASK) ==
-              LADSPA_HINT_DEFAULT_HIGH)
-        {
-        if(desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_LOGARITHMIC)
-          {
-          val_default =
-            exp(log(desc->PortRangeHints[i].LowerBound) * 0.25 +
-                log(desc->PortRangeHints[i].UpperBound) * 0.75);
-          }
-        else
-          {
-          val_default = 
-            desc->PortRangeHints[i].LowerBound * 0.25 +
-            desc->PortRangeHints[i].UpperBound * 0.75;
-          }
-        }
-      else if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_DEFAULT_MASK) ==
-              LADSPA_HINT_DEFAULT_100)
-        {
-        val_default = 100.0;
-        }
-      else if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_DEFAULT_MASK) ==
-              LADSPA_HINT_DEFAULT_440)
-        {
-        val_default = 440.0;
-        }
-      if(is_int)
-        gavl_value_set_int(&ret[index].val_default, (int)(val_default));
-      else
-        gavl_value_set_float(&ret[index].val_default, val_default);
-      
-      ret[index].flags |= BG_PARAMETER_SYNC;
-      index++;
-      }
-    }
-
-  if(desc->run_adding)
-    {
-    ret[index].name = gavl_strrep(ret[index].name, RUN_ADDING);
-    ret[index].long_name = gavl_strrep(ret[index].long_name,
-                                     TR("Add effect to input data"));
-    ret[index].type = BG_PARAMETER_CHECKBUTTON;
-
-    gavl_value_set_int(&ret[index].val_default, 0);
-    ret[index].flags = BG_PARAMETER_SYNC;
-    index++;
-    }
-  if(desc->set_run_adding_gain)
-    {
-    ret[index].name = gavl_strrep(ret[index].name, RUN_ADDING_GAIN);
-    ret[index].long_name = gavl_strrep(ret[index].long_name,
-                                     TR("Add gain (dB)"));
-    ret[index].type = BG_PARAMETER_SLIDER_FLOAT;
-    ret[index].num_digits = 2;
-    gavl_value_set_float(&ret[index].val_min, -70.0);
-    gavl_value_set_float(&ret[index].val_max, 0.0);
+    is_int = 0;
+    num_digits = -1;
     
-    gavl_value_set_float(&ret[index].val_default, 0.0);
-    ret[index].help_string =
-      gavl_strrep(ret[index].help_string,
-                TR("Overall gain for this filter. This is only valid if you add the effect to the input data"));
-    ret[index].flags = BG_PARAMETER_SYNC;
-    index++;
+    gavl_value_init(&val_min);
+    gavl_value_init(&val_max);
+    
+    //      ret[index].name =      gavl_sprintf("%s", desc->PortNames[i]);
+    //      ret[index].long_name = gavl_sprintf("%s", desc->PortNames[i]);
+      
+    if(desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_TOGGLED)
+      {
+      is_int = 1;
+      type = BG_PARAMETER_CHECKBUTTON;
+
+      if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_DEFAULT_MASK) ==
+         LADSPA_HINT_DEFAULT_1)
+        val_default = 1.0;
+      else
+        val_default = 0.0;
+      }
+    else if(desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_INTEGER)
+      {
+      is_int = 1;
+      if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_BOUNDED_BELOW) &&
+         (desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_BOUNDED_ABOVE))
+        {
+        type = BG_PARAMETER_SLIDER_INT;
+        gavl_value_set_int(&val_min, (int)(desc->PortRangeHints[i].LowerBound));
+        gavl_value_set_int(&val_max, (int)(desc->PortRangeHints[i].UpperBound));
+        }
+      else
+        type = BG_PARAMETER_INT;
+      }
+    else if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_BOUNDED_BELOW) &&
+            (desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_BOUNDED_ABOVE))
+      {
+      type = BG_PARAMETER_SLIDER_FLOAT;
+      gavl_value_set_float(&val_min, desc->PortRangeHints[i].LowerBound);
+      gavl_value_set_float(&val_max, desc->PortRangeHints[i].UpperBound);
+      num_digits = 3;
+      }
+    else
+      {
+      type = BG_PARAMETER_FLOAT;
+      num_digits = 3;
+      }
+
+    param = gavl_parameter_append_param(ret, desc->PortNames[i], desc->PortNames[i], type);
+    
+    /* Get default value */
+    
+    if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_DEFAULT_MASK) ==
+       LADSPA_HINT_DEFAULT_MINIMUM)
+      val_default = desc->PortRangeHints[i].LowerBound;
+    else if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_DEFAULT_MASK) ==
+            LADSPA_HINT_DEFAULT_MAXIMUM)
+      val_default = desc->PortRangeHints[i].UpperBound;
+    else if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_DEFAULT_MASK) ==
+            LADSPA_HINT_DEFAULT_LOW)
+      {
+      if(desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_LOGARITHMIC)
+        {
+        val_default =
+          exp(log(desc->PortRangeHints[i].LowerBound) * 0.75 +
+              log(desc->PortRangeHints[i].UpperBound) * 0.25);
+        }
+      else
+        {
+        val_default = 
+          desc->PortRangeHints[i].LowerBound * 0.75 +
+          desc->PortRangeHints[i].UpperBound * 0.25;
+        }
+      }
+    else if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_DEFAULT_MASK) ==
+            LADSPA_HINT_DEFAULT_MIDDLE)
+      {
+      if(desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_LOGARITHMIC)
+        {
+        val_default =
+          sqrt(desc->PortRangeHints[i].LowerBound *
+               desc->PortRangeHints[i].UpperBound);
+        }
+      else
+        {
+        val_default = 
+          0.5 * (desc->PortRangeHints[i].LowerBound +
+                 desc->PortRangeHints[i].UpperBound);
+        }
+      }
+    else if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_DEFAULT_MASK) ==
+            LADSPA_HINT_DEFAULT_HIGH)
+      {
+      if(desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_LOGARITHMIC)
+        {
+        val_default =
+          exp(log(desc->PortRangeHints[i].LowerBound) * 0.25 +
+              log(desc->PortRangeHints[i].UpperBound) * 0.75);
+        }
+      else
+        {
+        val_default = 
+          desc->PortRangeHints[i].LowerBound * 0.25 +
+          desc->PortRangeHints[i].UpperBound * 0.75;
+        }
+      }
+    else if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_DEFAULT_MASK) ==
+            LADSPA_HINT_DEFAULT_100)
+      {
+      val_default = 100.0;
+      }
+    else if((desc->PortRangeHints[i].HintDescriptor & LADSPA_HINT_DEFAULT_MASK) ==
+            LADSPA_HINT_DEFAULT_440)
+      {
+      val_default = 440.0;
+      }
+    
+    if(is_int)
+      gavl_dictionary_set_int(param, GAVL_PARAMETER_DEFAULT, (int)(val_default));
+    else
+      gavl_dictionary_set_float(param, GAVL_PARAMETER_DEFAULT, val_default);
+
+    if(num_digits >= 0)
+      gavl_dictionary_set_int(param, GAVL_PARAMETER_NUM_DIGITS, num_digits);
+    
+    gavl_dictionary_set_int(param, GAVL_PARAMETER_FLAGS, BG_PARAMETER_SYNC);
+
+    if(val_min.type != GAVL_TYPE_UNDEFINED)
+      gavl_dictionary_set(param, GAVL_PARAMETER_MIN, &val_min);
+
+    if(val_max.type != GAVL_TYPE_UNDEFINED)
+      gavl_dictionary_set(param, GAVL_PARAMETER_MAX, &val_max);
+    
     }
   
-  return ret;
+  if(desc->run_adding)
+    {
+    param = gavl_parameter_append_param(ret, RUN_ADDING, TR("Add effect to input data"), BG_PARAMETER_CHECKBUTTON);
+    
+    gavl_dictionary_set_int(param, GAVL_PARAMETER_FLAGS, BG_PARAMETER_SYNC);
+    gavl_dictionary_set_int(param, GAVL_PARAMETER_DEFAULT, 0);
+    
+    }
+  if(desc->set_run_adding_gain)
+    {
+    param = gavl_parameter_append_param(ret, RUN_ADDING_GAIN, TR("Add gain (dB)"), BG_PARAMETER_SLIDER_FLOAT);
+
+    gavl_dictionary_set_float(param, GAVL_PARAMETER_MIN, -70.0);
+    gavl_dictionary_set_float(param, GAVL_PARAMETER_MAX, 0.0);
+    gavl_dictionary_set_float(param, GAVL_PARAMETER_DEFAULT, 0.0);
+    gavl_dictionary_set_int(param, GAVL_PARAMETER_FLAGS, BG_PARAMETER_SYNC);
+    
+    gavl_dictionary_set_int(param, GAVL_PARAMETER_NUM_DIGITS, 2);
+    gavl_dictionary_set_string(param, GAVL_PARAMETER_HELP,
+                               TR("Overall gain for this filter. This is only valid if you add the effect to the input data"));
+    }
   }
 
 static void
@@ -257,6 +254,8 @@ count_ports(const LADSPA_Descriptor * desc, int * in_ports,
 
 static bg_plugin_info_t * get_info(const LADSPA_Descriptor * desc)
   {
+  int flags = BG_PLUGIN_FILTER_1;
+  gavl_dictionary_t * params;
   bg_plugin_info_t * ret;
   int in_ports, out_ports, in_control_ports, out_control_ports;
   char * name = gavl_sprintf("fa_ladspa_%s", desc->Label);
@@ -265,11 +264,10 @@ static bg_plugin_info_t * get_info(const LADSPA_Descriptor * desc)
 
   bg_plugin_info_set_name(ret, name);
   bg_plugin_info_set_long_name(ret, desc->Name);
-  
-  ret->type        = BG_PLUGIN_FILTER_AUDIO;
-  ret->api         = BG_PLUGIN_API_LADSPA;
-  ret->flags       = BG_PLUGIN_FILTER_1;
 
+  bg_plugin_info_set_type(ret, BG_PLUGIN_FILTER_AUDIO);
+  bg_plugin_info_set_api(ret, BG_PLUGIN_API_LADSPA);
+  
   bg_plugin_info_set_description_nocopy(ret, 
                                         gavl_sprintf(TR("ladspa plugin\nAuthor:\t%s\nCopyright:\t%s"),
                                                      desc->Maker, desc->Copyright));
@@ -282,13 +280,20 @@ static bg_plugin_info_t * get_info(const LADSPA_Descriptor * desc)
      (in_ports < 1) || ((in_ports > 2)))
     {
     /* Unsupported */
-    ret->flags       |= BG_PLUGIN_UNSUPPORTED;
+    flags       |= BG_PLUGIN_UNSUPPORTED;
     }
-  
-  ret->parameters = create_parameters(desc);
 
+  params = bg_plugin_info_get_parameters_nc(ret);
+  
+  create_parameters(desc, params);
+
+  if(!(gavl_parameter_num_params(params)))
+    gavl_dictionary_set(&ret->dict, BG_PLUGIN_PARAMS, NULL);
+  
   free(name);
 
+  bg_plugin_info_set_flags(ret, flags);
+    
   return ret;
   }
 
@@ -313,8 +318,10 @@ bg_plugin_info_t * bg_ladspa_get_info(void * dll_handle, const char * filename)
   while((desc = desc_func(index)))
     {
     new = get_info(desc);
-    new->index = index;
-    new->module_filename = gavl_strdup(filename);
+
+    bg_plugin_info_set_index(new, index);
+    bg_plugin_info_set_module_filename(new, filename);
+    
     if(ret)
       {
       end->next = new;
@@ -341,9 +348,9 @@ typedef struct
 
   gavl_audio_source_t * in_src;
   gavl_audio_source_t * out_src;
-  
-  bg_parameter_info_t * parameters;
 
+  gavl_dictionary_t params;
+  
   /* Port maps */
   int num_in_ports;
   int * in_ports;
@@ -534,11 +541,10 @@ static void reset_ladspa(void * priv)
     }
   }
 
-static const bg_parameter_info_t * get_parameters_ladspa(void * priv)
+static const gavl_dictionary_t * get_params_ladspa(void * priv)
   {
-  ladspa_priv_t * lp;
-  lp = (ladspa_priv_t *)priv;
-  return lp->parameters;
+  ladspa_priv_t * lp = priv;
+  return &lp->params;
   }
 
 static void set_parameter_ladspa(void * priv, const char * name,
@@ -621,6 +627,7 @@ int bg_ladspa_load(bg_plugin_handle_t * ret,
   LADSPA_Descriptor_Function desc_func;
   int in_port_index = 0, out_port_index = 0;
   int in_c_port_index = 0, out_c_port_index = 0;
+  const gavl_dictionary_t * params;
   
   ladspa_priv_t * priv;
   bg_fa_plugin_t * af;
@@ -637,17 +644,16 @@ int bg_ladspa_load(bg_plugin_handle_t * ret,
 
   af->connect      = connect_ladspa;
 
-  
-  if(info->parameters)
-    {
-    ret->plugin_nc->get_parameters = get_parameters_ladspa;
-    ret->plugin_nc->set_parameter  = set_parameter_ladspa;
-    }
-  
   priv = calloc(1, sizeof(*priv));
   ret->priv = priv;
-  priv->parameters = info->parameters;
- 
+  
+  if((params = bg_plugin_info_get_parameters(info)))
+    {
+    ret->plugin_nc->get_params = get_params_ladspa;
+    ret->plugin_nc->set_parameter  = set_parameter_ladspa;
+    gavl_dictionary_copy(&priv->params, params);
+    }
+  
   desc_func = dlsym(ret->dll_handle, "ladspa_descriptor");
   if(!desc_func)
     {
@@ -656,7 +662,7 @@ int bg_ladspa_load(bg_plugin_handle_t * ret,
             dlerror());
     return 0;
     }
-  priv->desc = desc_func(info->index);
+  priv->desc = desc_func(bg_plugin_info_get_index(info));
 
   if(priv->desc->Properties & LADSPA_PROPERTY_INPLACE_BROKEN) 
     priv->inplace_broken = 1;
@@ -717,6 +723,8 @@ void bg_ladspa_unload(bg_plugin_handle_t * h)
 
   if(lp->out_src)
     gavl_audio_source_destroy(lp->out_src);
+
+  gavl_dictionary_free(&lp->params);
   
   cleanup_ladspa(lp);
   free(h->plugin_nc);

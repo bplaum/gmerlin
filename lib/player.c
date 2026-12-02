@@ -318,7 +318,7 @@ bg_player_t * bg_player_create()
   bg_player_t * ret;
   
   ret = calloc(1, sizeof(*ret));
-  bg_plugin_registry_set_state(bg_plugin_reg, &ret->state);
+  bg_plugin_registry_set_state(&ret->state);
   
   /* Callbacks */
   //  ret->input_callbacks.data = ret;

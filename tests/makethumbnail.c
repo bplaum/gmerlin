@@ -63,8 +63,7 @@ int main(int argc, char ** argv)
 
   memset(&input_format, 0, sizeof(input_format));
   
-  input_frame = bg_plugin_registry_load_image(bg_plugin_reg,
-                                              in_file,
+  input_frame = bg_plugin_registry_load_image(in_file,
                                               &input_format, &metadata);
 
   if(!input_frame)

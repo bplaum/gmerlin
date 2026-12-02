@@ -81,8 +81,7 @@ int main(int argc, char ** argv)
                    gavl_pixelformat_to_string(fmt),
                    channels[j].name);
 
-      in_frame = bg_plugin_registry_load_image(bg_plugin_reg,
-                                               tmp_string,
+      in_frame = bg_plugin_registry_load_image(tmp_string,
                                                &in_format, NULL);
       free(tmp_string);
       if(!in_frame)
@@ -115,8 +114,7 @@ int main(int argc, char ** argv)
       gavl_sprintf("insert_%s.gavi",
                  gavl_pixelformat_to_string(fmt));
     
-    bg_plugin_registry_save_image(bg_plugin_reg,
-                                  tmp_string,
+    bg_plugin_registry_save_image(tmp_string,
                                   out_frame, &out_format,
                                   NULL);
     

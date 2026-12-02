@@ -40,11 +40,18 @@
 #include <gmerlin/log.h>
 #define LOG_DOMAIN "frei0r"
 
-static bg_parameter_info_t *
-create_parameters(void * dll_handle, f0r_plugin_info_t * plugin_info)
+static void
+create_parameters(void * dll_handle, f0r_plugin_info_t * plugin_info, gavl_dictionary_t * ret)
   {
   int i;
-
+  int num_digits;
+  
+  gavl_parameter_type_t type;
+  gavl_value_t val_default;
+  gavl_value_t val_min;
+  gavl_value_t val_max;
+  gavl_dictionary_t * param;
+    
   f0r_instance_t (*construct) (unsigned int width, unsigned int height);
   f0r_instance_t (*destruct) (f0r_instance_t);
   f0r_instance_t instance;
@@ -56,18 +63,17 @@ create_parameters(void * dll_handle, f0r_plugin_info_t * plugin_info)
   void (*get_param_value) (f0r_instance_t instance,
                            f0r_param_t param, int param_index);
   
-  bg_parameter_info_t * ret = NULL;
   f0r_param_info_t  param_info;
   
   if(!plugin_info->num_params)
-    return ret;
+    return;
 
   get_param_info = dlsym(dll_handle, "f0r_get_param_info");
   if(!get_param_info)
     {
     gavl_log(GAVL_LOG_ERROR, LOG_DOMAIN,
            "Cannot load frei0r plugin: %s", dlerror());
-    return NULL;
+    return;
     }
   
   construct = dlsym(dll_handle, "f0r_construct");
@@ -75,21 +81,21 @@ create_parameters(void * dll_handle, f0r_plugin_info_t * plugin_info)
     {
     gavl_log(GAVL_LOG_ERROR, LOG_DOMAIN,
            "Cannot load frei0r plugin: %s", dlerror());
-    return NULL;
+    return;
     }
   destruct = dlsym(dll_handle, "f0r_destruct");
   if(!destruct)
     {
     gavl_log(GAVL_LOG_ERROR, LOG_DOMAIN,
            "Cannot load frei0r plugin: %s", dlerror());
-    return NULL;
+    return;
     }
   get_param_value = dlsym(dll_handle, "f0r_get_param_value");
   if(!get_param_value)
     {
     gavl_log(GAVL_LOG_ERROR, LOG_DOMAIN,
            "Cannot load frei0r plugin: %s", dlerror());
-    return NULL;
+    return;
     }
   
   init = dlsym(dll_handle, "f0r_init");
@@ -101,17 +107,19 @@ create_parameters(void * dll_handle, f0r_plugin_info_t * plugin_info)
   /* Need to create an instance so we get the default values */
   instance = construct(32, 32);
   
-  ret = calloc(plugin_info->num_params+1, sizeof(*ret));
-  
   for(i = 0; i < plugin_info->num_params; i++)
     {
+    num_digits = -1;
+    
+    gavl_value_init(&val_min);
+    gavl_value_init(&val_max);
+    gavl_value_init(&val_default);
+
+    type = -1;
+    
     memset(&param_info, 0, sizeof(param_info));
     get_param_info(&param_info, i);
 
-    ret[i].name = gavl_strdup(param_info.name);
-    ret[i].long_name = gavl_strdup(param_info.name);
-    ret[i].flags = BG_PARAMETER_SYNC;
-    ret[i].help_string = gavl_strdup(param_info.explanation);
     switch(param_info.type)
       {
       case F0R_PARAM_BOOL:
@@ -119,22 +127,22 @@ create_parameters(void * dll_handle, f0r_plugin_info_t * plugin_info)
         double val;
         get_param_value(instance, &val, i);
         if(val > 0.5)
-          gavl_value_set_int(&ret[i].val_default, 1);
+          gavl_value_set_int(&val_default, 1);
         else
-          gavl_value_set_int(&ret[i].val_default, 0);
-        ret[i].type = BG_PARAMETER_CHECKBUTTON;
+          gavl_value_set_int(&val_default, 0);
+        type = BG_PARAMETER_CHECKBUTTON;
         break;
         }
       case F0R_PARAM_DOUBLE:
         {
         double val;
         get_param_value(instance, &val, i);
-        gavl_value_set_float(&ret[i].val_default, val);
-        gavl_value_set_float(&ret[i].val_min, 0.0);
-        gavl_value_set_float(&ret[i].val_max, 1.0);
+        gavl_value_set_float(&val_default, val);
+        gavl_value_set_float(&val_min, 0.0);
+        gavl_value_set_float(&val_max, 1.0);
 
-        ret[i].type = BG_PARAMETER_SLIDER_FLOAT;
-        ret[i].num_digits = 4;
+        type = BG_PARAMETER_SLIDER_FLOAT;
+        num_digits = 4;
         break;
         }
       case F0R_PARAM_COLOR:
@@ -143,46 +151,67 @@ create_parameters(void * dll_handle, f0r_plugin_info_t * plugin_info)
         f0r_param_color_t val;
         get_param_value(instance, &val, i);
 
-        col = gavl_value_set_color_rgb(&ret[i].val_default);
+        col = gavl_value_set_color_rgb(&val_default);
         
         col[0] = val.r;
         col[1] = val.g;
         col[2] = val.b;
-        ret[i].type = BG_PARAMETER_COLOR_RGB;
+        type = BG_PARAMETER_COLOR_RGB;
         break;
         }
       case F0R_PARAM_POSITION:
         {
         f0r_param_position_t val;
-        double * pos = gavl_value_set_position(&ret[i].val_default);;
+        double * pos = gavl_value_set_position(&val_default);;
         get_param_value(instance, &val, i);
         pos[0] = val.x;
         pos[1] = val.y;
-        ret[i].type = BG_PARAMETER_POSITION;
-        ret[i].num_digits = 4;
+        type = BG_PARAMETER_POSITION;
+        num_digits = 4;
         break;
         }
       case F0R_PARAM_STRING:
-        ret[i].type = BG_PARAMETER_STRING;
+        type = BG_PARAMETER_STRING;
         break;
       }
+
+    if(type < 0)
+      continue;
+    
+
+    param = gavl_parameter_append_param(ret, param_info.name, param_info.name, type);
+
+    gavl_dictionary_set_string(param, GAVL_PARAMETER_HELP, param_info.explanation);
+    gavl_dictionary_set_int(param, GAVL_PARAMETER_FLAGS, BG_PARAMETER_SYNC);
+
+    if(num_digits >= 0)
+      gavl_dictionary_set_int(param, GAVL_PARAMETER_NUM_DIGITS, num_digits);
+
+    if(val_min.type != GAVL_TYPE_UNDEFINED)
+      gavl_dictionary_set(param, GAVL_PARAMETER_MIN, &val_min);
+      
+    if(val_max.type != GAVL_TYPE_UNDEFINED)
+      gavl_dictionary_set(param, GAVL_PARAMETER_MAX, &val_max);
+
+    if(val_default.type != GAVL_TYPE_UNDEFINED)
+      gavl_dictionary_set(param, GAVL_PARAMETER_DEFAULT, &val_default);
+    
     }
   destruct(instance);
 
   if(deinit)
     deinit();
-
-  return ret;
+  
   }
 
 bg_plugin_info_t *
 bg_frei0r_get_info(void * dll_handle, const char * filename)
   {
   char * tmp_str;
-  
+  gavl_dictionary_t * params;
   bg_plugin_info_t * ret = NULL;
   f0r_plugin_info_t plugin_info;
-  
+  int flags = BG_PLUGIN_FILTER_1;
   void (*get_plugin_info)(f0r_plugin_info_t *info);
 
   get_plugin_info = dlsym(dll_handle, "f0r_get_plugin_info");
@@ -204,18 +233,17 @@ bg_frei0r_get_info(void * dll_handle, const char * filename)
   tmp_str = gavl_sprintf("bg_f0r %s", plugin_info.name);
   bg_plugin_info_set_long_name(ret, tmp_str);
   free(tmp_str);
-  
-  ret->type        = BG_PLUGIN_FILTER_VIDEO;
-  ret->api         = BG_PLUGIN_API_FREI0R;
-  ret->flags       = BG_PLUGIN_FILTER_1;
-  ret->module_filename = gavl_strdup(filename);
 
+  bg_plugin_info_set_type(ret, BG_PLUGIN_FILTER_VIDEO);
+  bg_plugin_info_set_api(ret, BG_PLUGIN_API_FREI0R);
+  bg_plugin_info_set_module_filename(ret, filename);
+  
   // fprintf(stderr, "Loading %s\n", ret->name);
   
   /* Check if we can use this at all */
   if(plugin_info.plugin_type != F0R_PLUGIN_TYPE_FILTER)
     {
-    ret->flags |= BG_PLUGIN_UNSUPPORTED;
+    flags |= BG_PLUGIN_UNSUPPORTED;
     return ret;
     }
 
@@ -223,8 +251,15 @@ bg_frei0r_get_info(void * dll_handle, const char * filename)
                                         gavl_sprintf(TRS("Author: %s\n%s"),
                                                      plugin_info.author,
                                                      plugin_info.explanation));
-  
-  ret->parameters = create_parameters(dll_handle, &plugin_info);
+
+  params = bg_plugin_info_get_parameters_nc(ret);
+  create_parameters(dll_handle, &plugin_info, params);
+
+  if(!(gavl_parameter_num_params(params)))
+    gavl_dictionary_set(&ret->dict, BG_PLUGIN_PARAMS, NULL);
+
+  bg_plugin_info_set_flags(ret, flags);
+
   
   return ret;
   }
@@ -252,9 +287,8 @@ typedef struct
   
   gavl_video_format_t format;
   
-  const bg_parameter_info_t * parameters;
   int do_swap;
-
+  gavl_dictionary_t params;
   gavl_video_source_t * in_src;
   gavl_video_source_t * out_src;
 
@@ -264,64 +298,62 @@ static void set_parameter_instance(void * data,
                                    const char * name,
                                    const gavl_value_t * v)
   {
-  int index;
+  int index = -1;
+  int type = 0;
   frei0r_t * vp;
-  const bg_parameter_info_t * info;
+  const gavl_dictionary_t * param;
 
   if(!name)
     return;
   
   vp = (frei0r_t *)data;
-  info = bg_parameter_find(vp->parameters, name);
-  if(info)
+  
+  if(!(param = gavl_parameter_get_param_by_name(&vp->params, name, &index)) ||
+     !(gavl_dictionary_get_int(param, GAVL_PARAMETER_TYPE, &type)))
+    return;
+  
+  switch(type)
     {
-    index = info - vp->parameters;
-
-    switch(info->type)
+    case BG_PARAMETER_CHECKBUTTON:
       {
-      case BG_PARAMETER_CHECKBUTTON:
-        {
-        double val = v->v.i ? 1.0 : 0.0;
-        vp->set_param_value(vp->instance, &val, index);
-        break;
-        }
-      case BG_PARAMETER_SLIDER_FLOAT:
-        {
-        double val = v->v.d;
-        vp->set_param_value(vp->instance, &val, index);
-        break;
-        }
-      case BG_PARAMETER_COLOR_RGB:
-        {
-        f0r_param_color_t val;
-        val.r = v->v.color[0];
-        val.g = v->v.color[1];
-        val.b = v->v.color[2];
-        vp->set_param_value(vp->instance, &val, index);
-        break;
-        }
-      case BG_PARAMETER_POSITION:
-        {
-        f0r_param_position_t val;
-        val.x = v->v.position[0];
-        val.y = v->v.position[1];
-        vp->set_param_value(vp->instance, &val, index);
-        break;
-        }
-      default:
-        break;
+      double val = v->v.i ? 1.0 : 0.0;
+      vp->set_param_value(vp->instance, &val, index);
+      break;
       }
-    
+    case BG_PARAMETER_SLIDER_FLOAT:
+      {
+      double val = v->v.d;
+      vp->set_param_value(vp->instance, &val, index);
+      break;
+      }
+    case BG_PARAMETER_COLOR_RGB:
+      {
+      f0r_param_color_t val;
+      val.r = v->v.color[0];
+      val.g = v->v.color[1];
+      val.b = v->v.color[2];
+      vp->set_param_value(vp->instance, &val, index);
+      break;
+      }
+    case BG_PARAMETER_POSITION:
+      {
+      f0r_param_position_t val;
+      val.x = v->v.position[0];
+      val.y = v->v.position[1];
+      vp->set_param_value(vp->instance, &val, index);
+      break;
+      }
+    default:
+      break;
     }
+  
   }
 
 static void set_parameter_frei0r(void * data,
                                  const char * name,
                                  const gavl_value_t * val)
   {
-  frei0r_t * vp;
-  const bg_parameter_info_t * info;
-  vp = (frei0r_t *)data;
+  frei0r_t * vp = data;
   
   if(!name)
     return;
@@ -335,12 +367,13 @@ static void set_parameter_frei0r(void * data,
    */
   
   if(!vp->section)
-    vp->section = bg_cfg_section_create_from_parameters("bla",
-                                                        vp->parameters);
+    {
+    vp->section = bg_cfg_section_create("bla");
+    bg_cfg_section_set_from_params(vp->section, &vp->params);
+    }
+
+  gavl_dictionary_set(vp->section, name, val);
   
-  info = bg_parameter_find(vp->parameters, name);
-  if(info)
-    bg_cfg_section_set_parameter(vp->section, info, val);
   }
 
 #if 0
@@ -537,9 +570,9 @@ static gavl_video_source_t * connect_frei0r(void * priv,
 
   if(vp->section)
     {
-    bg_cfg_section_apply(vp->section,
-                         vp->parameters,
-                         set_parameter_instance, vp);
+    bg_cfg_section_apply_params(vp->section,
+                                &vp->params,
+                                set_parameter_instance, vp);
     }
   
   gavl_video_source_set_dst(vp->in_src, 0, &vp->format);
@@ -550,11 +583,11 @@ static gavl_video_source_t * connect_frei0r(void * priv,
   return vp->out_src;
   }
 
-static const bg_parameter_info_t * get_parameters_frei0r(void * priv)
+static const gavl_dictionary_t * get_params_frei0r(void * priv)
   {
   frei0r_t * vp;
   vp = (frei0r_t *)priv;
-  return vp->parameters;
+  return &vp->params;
   }
 
 int bg_frei0r_load(bg_plugin_handle_t * ret,
@@ -562,6 +595,8 @@ int bg_frei0r_load(bg_plugin_handle_t * ret,
   {
   bg_fv_plugin_t * vf;
   frei0r_t * priv;
+  const gavl_dictionary_t * params;
+  
   void (*get_plugin_info)(f0r_plugin_info_t *info);
   
   vf = calloc(1, sizeof(*vf));
@@ -577,11 +612,7 @@ int bg_frei0r_load(bg_plugin_handle_t * ret,
   vf->connect = connect_frei0r;
 #endif
   
-  if(info->parameters)
-    {
-    ret->plugin_nc->get_parameters = get_parameters_frei0r;
-    ret->plugin_nc->set_parameter  = set_parameter_frei0r;
-    }
+  
   get_plugin_info = dlsym(ret->dll_handle, "f0r_get_plugin_info");
   if(!get_plugin_info)
     {
@@ -594,8 +625,13 @@ int bg_frei0r_load(bg_plugin_handle_t * ret,
   ret->priv = priv;
   
   get_plugin_info(&priv->plugin_info);
-  
-  priv->parameters = info->parameters;
+
+  if((params = bg_plugin_info_get_parameters(info)))
+    {
+    ret->plugin_nc->get_params = get_params_frei0r;
+    ret->plugin_nc->set_parameter  = set_parameter_frei0r;
+    gavl_dictionary_copy(&priv->params, params);
+    }
   
   /* Get function pointers */
   priv->construct = dlsym(ret->dll_handle, "f0r_construct");
@@ -639,6 +675,8 @@ void bg_frei0r_unload(bg_plugin_handle_t * h)
   if(vp->out_src)
     gavl_video_source_destroy(vp->out_src);
 
+  gavl_dictionary_free(&vp->params);
+  
   free(vp);
   }
 

@@ -101,7 +101,7 @@
 /** @}
  */
 
-#define BG_PLUGIN_API_VERSION 49
+#define BG_PLUGIN_API_VERSION 50
 
 /* Include this into all plugin modules exactly once
    to let the plugin loader obtain the API version */
@@ -223,6 +223,8 @@ struct bg_plugin_common_s
 
   const bg_parameter_info_t * (*get_parameters)(void * priv);
 
+  const gavl_dictionary_t * (*get_params)(void * priv);
+  
   /** \brief Set configuration parameter (optional)
    */
     
@@ -696,6 +698,12 @@ struct bg_encoder_plugin_s
    */
 
   const bg_parameter_info_t * (*get_overlay_parameters)(void * priv);
+
+  /* New API */
+  const gavl_dictionary_t * (*get_audio_params)(void * priv);
+  const gavl_dictionary_t * (*get_video_params)(void * priv);
+  const gavl_dictionary_t * (*get_text_params)(void * priv);
+  const gavl_dictionary_t * (*get_overlay_params)(void * priv);
   
   /* Add streams. The formats can be changed, be sure to get the
    * final formats with get_[audio|video]_format after starting the plugin

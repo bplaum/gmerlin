@@ -32,19 +32,6 @@
 #include <gmerlin/application.h>
 
 #include <gmerlin/xmlutils.h>
-void bg_cfg_xml_2_section(xmlDocPtr xml_doc,
-                          xmlNodePtr xml_section,
-                          gavl_dictionary_t * cfg_section)
-  {
-  bg_xml_2_dictionary(xml_section, cfg_section);
-  }
-
-
-void bg_cfg_section_2_xml(const gavl_dictionary_t * section, xmlNodePtr xml_section)
-  {
-  /* Save items */
-  bg_dictionary_2_xml(xml_section, section, 0);
-  }
 
 int bg_cfg_registry_load(bg_cfg_registry_t * r, const char * filename)
   {

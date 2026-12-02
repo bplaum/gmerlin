@@ -26,7 +26,6 @@
 #include <gmerlin/parameter.h>
 // #include <gmerlin/cmdline.h>
 
-
 /** \defgroup cfg_registry Configuration registry
  *
  *  This is a registry for configuration data, which stores the configuration
@@ -107,27 +106,6 @@ void bg_cfg_registry_save_to(const bg_cfg_registry_t * reg, const char * filenam
 
 /* The name and xml tag of the section must be set before */
 
-/** \ingroup cfg_section
- *  \brief Convert a configuration section into a libxml2 node
- *  \param section Configuration section
- *  \param xml_section Pointer to the xml node for the section
- *
- *  See the libxml2 documentation for more infos
- */
-
-void bg_cfg_section_2_xml(const gavl_dictionary_t * section, xmlNodePtr xml_section);
-
-/** \ingroup cfg_section
- *  \brief Convert libxml2 node into a configuration section
- *  \param xml_doc Pointer to the xml document
- *  \param xml_section Pointer to the xml node for the section
- *  \param section Configuration section
- *
- *  See the libxml2 documentation for more infos
- */
-
-void bg_cfg_xml_2_section(xmlDocPtr xml_doc, xmlNodePtr xml_section,
-                          gavl_dictionary_t * section);
 
 /** \ingroup cfg_section
  *  \brief Dump a config section to a file
@@ -400,21 +378,11 @@ void bg_cfg_section_apply(const gavl_dictionary_t * section,
                           bg_set_parameter_func_t func,
                           void * callback_data);
 
-/** \ingroup cfg_section
- *  \brief Send all parameters to a module without terminating
- *  \param section The configuration section
- *  \param infos Parameter array
- *  \param func Function to be called
- *  \param callback_data First argument passed to func
- *
- *  This function works like \ref bg_cfg_section_apply but doesn't
- *  call func with a NULL name argument at the end.
- */ 
+void bg_cfg_section_apply_params(const gavl_dictionary_t * section,
+                                 const gavl_dictionary_t * params,
+                                 bg_set_parameter_func_t func,
+                                 void * callback_data);
 
-void bg_cfg_section_apply_noterminate(gavl_dictionary_t * section,
-                                      const bg_parameter_info_t * infos,
-                                      bg_set_parameter_func_t func,
-                                      void * callback_data);
 
 
 /** \ingroup cfg_section

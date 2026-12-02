@@ -84,6 +84,8 @@ static const char * load_blacklist_names  = "README lock";
 
 #define LOG_DOMAIN "pluginregistry"
 
+#define CMP_NAME "cmp-name"
+
 #define SECTION_MASK (BG_PLUGIN_INPUT|BG_PLUGIN_IMAGE_READER)
 
 static int
@@ -203,26 +205,26 @@ static void init_plugin_config(bg_cfg_ctx_t * ctx,
                                gavl_parameter_type_t type,
                                bg_plugin_type_t plugin_type)
   {
+  gavl_dictionary_t * param;
+  
   bg_cfg_ctx_init(ctx, NULL,
                   bg_plugin_type_to_string(plugin_type),
                   long_name, NULL, NULL);
 
   ctx->s = bg_cfg_registry_find_section(bg_cfg_registry, BG_PLUGIN_CONFIG);
   ctx->s = bg_cfg_section_find_subsection(ctx->s, ctx->name);
-  
-  ctx->parameters_priv = calloc(2, sizeof(*ctx->parameters_priv));
-  ctx->parameters_priv[0].name = gavl_strdup(BG_PLUGIN_CONFIG_PLUGIN);
-  ctx->parameters_priv[0].long_name = gavl_strdup(long_name);
-  ctx->parameters_priv[0].type = type;
-  
-  bg_plugin_registry_set_parameter_info(bg_plugin_reg, 
-                                        plugin_type, 0,
-                                        &ctx->parameters_priv[0]);
 
-  ctx->parameters = ctx->parameters_priv;
+  ctx->params = &ctx->params_priv;
+  
+  param = gavl_parameter_append_param(&ctx->params_priv, BG_PLUGIN_CONFIG_PLUGIN,
+                                      long_name, type);
+  
+  bg_plugin_registry_set_parameter_info(plugin_type, 0,
+                                        param);
   
   ctx->sink = bg_plugin_reg->cfg_sink;
 
+  /* TODO: Replace ctx->parameters */
   if(type == GAVL_PARAMETER_MULTI_LIST)
     bg_cfg_section_create_items(ctx->s, ctx->parameters);
   }
@@ -292,9 +294,9 @@ const gavl_dictionary_t * bg_plugin_config_get_section(bg_plugin_type_t type)
     return NULL;
   }
 
-void bg_plugin_registry_set_state(bg_plugin_registry_t* plugin_reg, gavl_dictionary_t * state)
+void bg_plugin_registry_set_state(gavl_dictionary_t * state)
   {
-  plugin_reg->state = state;
+  bg_plugin_reg->state = state;
   }
 
 static int handle_ext_message(void * priv, gavl_msg_t * msg)
@@ -359,27 +361,6 @@ void bg_plugin_info_destroy(bg_plugin_info_t * info)
   {
   gavl_dictionary_free(&info->dict);
   
-
-  if(info->module_filename)
-    free(info->module_filename);
-  if(info->cmp_name)
-    free(info->cmp_name);
-  if(info->compressions)
-    free(info->compressions);
-  if(info->codec_tags)
-    free(info->codec_tags);
-  
-  if(info->parameters)
-    bg_parameter_info_destroy_array(info->parameters);
-  if(info->audio_parameters)
-    bg_parameter_info_destroy_array(info->audio_parameters);
-  if(info->video_parameters)
-    bg_parameter_info_destroy_array(info->video_parameters);
-  if(info->text_parameters)
-    bg_parameter_info_destroy_array(info->text_parameters);
-  if(info->overlay_parameters)
-    bg_parameter_info_destroy_array(info->overlay_parameters);
-
   free(info);
   }
 
@@ -397,11 +378,18 @@ static void free_info_list(bg_plugin_info_t * entries)
     }
   }
 
-static void make_cmp_name(bg_plugin_info_t * i)
+static const char * get_cmp_name(bg_plugin_info_t * i)
   {
+  const char * ret;
   char * tmp_string;
   int len;
-  const char * gettext_domain = bg_plugin_info_get_gettext_domain(i);
+  const char * gettext_domain;
+  char * cmpname;
+
+  if((ret = gavl_dictionary_get_string(&i->dict, CMP_NAME)))
+    return ret;
+  
+  gettext_domain = bg_plugin_info_get_gettext_domain(i);
   bg_bindtextdomain(gettext_domain,
                     bg_plugin_info_get_gettext_directory(i));
   
@@ -409,37 +397,54 @@ static void make_cmp_name(bg_plugin_info_t * i)
                    gettext_domain);
   
   len = strxfrm(NULL, tmp_string, 0);
-  i->cmp_name = malloc(len+1);
-  strxfrm(i->cmp_name, tmp_string, len+1);
+  cmpname = malloc(len+1);
+  strxfrm(cmpname, tmp_string, len+1);
+
+  ret = cmpname;
   
+  gavl_dictionary_set_string_nocopy(&i->dict, CMP_NAME, cmpname);
+  return ret;
   }
 
 static int compare_swap(bg_plugin_info_t * i1,
                         bg_plugin_info_t * i2)
   {
-  if((i1->flags & BG_PLUGIN_FILTER_1) &&
-     (i2->flags & BG_PLUGIN_FILTER_1))
-    {
-    if(!i1->cmp_name)
-      {
-      make_cmp_name(i1);
-      }
-    if(!i2->cmp_name)
-      {
-      make_cmp_name(i2);
-      }
-
-    return strcmp(i1->cmp_name, i2->cmp_name) > 0;
-    }
-  else if((!(i1->flags & BG_PLUGIN_FILTER_1)) &&
-          (!(i2->flags & BG_PLUGIN_FILTER_1)))
-    {
-    return i1->priority < i2->priority;
-    }
-  else if((!(i1->flags & BG_PLUGIN_FILTER_1)) &&
-          (i2->flags & BG_PLUGIN_FILTER_1))
-    return 1;
+  int type1, type2;
   
+  type1 = bg_plugin_info_get_type(i1);
+  type2 = bg_plugin_info_get_type(i2);
+
+  if(type1 < type2)
+    return -1;
+  else if(type1 > type2)
+    return 1;
+
+  switch(type1)
+    {
+    case BG_PLUGIN_FILTER_AUDIO:
+    case BG_PLUGIN_FILTER_VIDEO:
+      {
+      const char * name1;
+      const char * name2;
+      name1 = get_cmp_name(i1);
+      name2 = get_cmp_name(i2);
+      return strcmp(name1, name2);
+      }
+      break;
+    default:
+      {
+      int p1, p2;
+      p1 = bg_plugin_info_get_priority(i1);
+      p2 = bg_plugin_info_get_priority(i2);
+
+      if(p1 < p2)
+        return -1;
+      else if(p1 > p2)
+        return 1;
+      else
+        return 0;
+      }
+    }
   return 0;
   }
                            
@@ -508,9 +513,10 @@ static bg_plugin_info_t * sort_by_priority(bg_plugin_info_t * list)
 static bg_plugin_info_t *
 find_by_dll(bg_plugin_info_t * info, const char * filename)
   {
+  const char * f;
   while(info)
     {
-    if(info->module_filename && !strcmp(info->module_filename, filename))
+    if((f = bg_plugin_info_get_module_filename(info)) && !strcmp(f, filename))
       return info;
     info = info->next;
     }
@@ -550,7 +556,7 @@ const bg_plugin_info_t * bg_plugin_find_by_protocol(const char * protocol, int t
   
   while(info)
     {
-    if((info->type & type_mask) &&
+    if((bg_plugin_info_get_type(info) & type_mask) &&
        (protocols = bg_plugin_info_get_protocols(info)) &&
        (gavl_string_array_indexof(protocols, protocol) >= 0))
       {
@@ -568,6 +574,7 @@ const bg_plugin_info_t * bg_plugin_find_by_protocol(const char * protocol, int t
 const bg_plugin_info_t * bg_plugin_find_by_filename(const char * filename,
                                                     int typemask)
   {
+  int priority;
   char * extension;
   bg_plugin_info_t * info, *ret = NULL;
   int max_priority = BG_PLUGIN_PRIORITY_MIN - 1;
@@ -589,7 +596,7 @@ const bg_plugin_info_t * bg_plugin_find_by_filename(const char * filename,
   
   while(info)
     {
-    if(!(info->type & typemask) ||
+    if(!(bg_plugin_info_get_type(info) & typemask) ||
        !(extensions = bg_plugin_info_get_extensions(info)))
       {
       info = info->next;
@@ -598,9 +605,10 @@ const bg_plugin_info_t * bg_plugin_find_by_filename(const char * filename,
     //    fprintf(stderr, "Trying: %s\n", bg_plugin_info_get_name(info));
     if(gavl_string_array_indexof_i(extensions, extension) >= 0)
       {
-      if(max_priority < info->priority)
+      priority = bg_plugin_info_get_priority(info);
+      if(max_priority < priority)
         {
-        max_priority = info->priority;
+        max_priority = priority;
         ret = info;
         }
       // return info;
@@ -624,6 +632,7 @@ const bg_plugin_info_t * bg_plugin_find_by_mimetype(const char * mimetype,
   bg_plugin_info_t * info, *ret = NULL;
   int max_priority = BG_PLUGIN_PRIORITY_MIN - 1;
   const gavl_array_t * mimetypes;
+  int priority;
   
   if(!mimetype)
     return NULL;
@@ -632,7 +641,7 @@ const bg_plugin_info_t * bg_plugin_find_by_mimetype(const char * mimetype,
   
   while(info)
     {
-    if(!(info->type & typemask) ||
+    if(!(bg_plugin_info_get_type(info) & typemask) ||
        !(mimetypes = bg_plugin_info_get_mimetypes(info)))
       {
       info = info->next;
@@ -640,9 +649,10 @@ const bg_plugin_info_t * bg_plugin_find_by_mimetype(const char * mimetype,
       }
     if(gavl_string_array_indexof_i(mimetypes, mimetype) >= 0)
       {
-      if(max_priority < info->priority)
+      priority = bg_plugin_info_get_priority(info);
+      if(max_priority < priority)
         {
-        max_priority = info->priority;
+        max_priority = priority;
         ret = info;
         }
       // return info;
@@ -681,10 +691,10 @@ get_multipart_edl(const gavl_dictionary_t * track, gavl_dictionary_t * edl)
   for(i = 0; i < num_parts; i++)
     {
     if((part = gavl_track_get_part(track, i)) &&
-       (src = bg_plugin_registry_get_src(bg_plugin_reg, part, NULL)) &&
+       (src = bg_plugin_registry_get_src(part, NULL)) &&
        (location = gavl_dictionary_get_string(src, GAVL_META_URI)))
       {
-      mi = bg_plugin_registry_load_media_info(bg_plugin_reg, location, BG_INPUT_FLAG_GET_FORMAT);
+      mi = bg_plugin_registry_load_media_info(location, BG_INPUT_FLAG_GET_FORMAT);
       
       /* Assume single track files */
       part_track = gavl_get_track(mi, 0);
@@ -701,8 +711,7 @@ get_multipart_edl(const gavl_dictionary_t * track, gavl_dictionary_t * edl)
   return 1;
   }
 
-const gavl_dictionary_t * bg_plugin_registry_get_src(bg_plugin_registry_t * reg,
-                                                     const gavl_dictionary_t * track,
+const gavl_dictionary_t * bg_plugin_registry_get_src(const gavl_dictionary_t * track,
                                                      int * idx_p)
   {
   int idx = 0;
@@ -789,37 +798,32 @@ const gavl_dictionary_t * bg_plugin_registry_get_src(bg_plugin_registry_t * reg,
 static const bg_plugin_info_t *
 find_by_codec_tag(uint32_t codec_tag, int typemask)
   {
-  int i;
   bg_plugin_info_t * info, *ret = NULL;
   int max_priority = BG_PLUGIN_PRIORITY_MIN - 1;
-
+  int priority;
+  const gavl_array_t * arr;
   info = bg_plugin_reg->entries;
   
   while(info)
     {
-    if(!(info->type & typemask) ||
-       !info->codec_tags)
+    if(!(bg_plugin_info_get_type(info) & typemask) ||
+       !(arr = bg_plugin_info_get_codec_tags(info)))
       {
       info = info->next;
       continue;
       }
 
-    fprintf(stderr, "checking: %s %p %d\n", bg_plugin_info_get_name(info), info->codec_tags, codec_tag);
-    
-    i = 0;
-    while(info->codec_tags[i])
+    //    fprintf(stderr, "checking: %s %p %d\n", bg_plugin_info_get_name(info), info->codec_tags, codec_tag);
+
+    if(gavl_int_array_indexof(arr, codec_tag) >= 0)
       {
-      fprintf(stderr, "checking1: %d\n", info->codec_tags[i]);
-      
-      if(info->codec_tags[i] == codec_tag)
+      priority = bg_plugin_info_get_priority(info);
+
+      if(max_priority < priority)
         {
-        if(max_priority < info->priority)
-          {
-          max_priority = info->priority;
-          ret = info;
-          }
+        max_priority = priority;
+        ret = info;
         }
-      i++;
       }
     
     info = info->next;
@@ -833,10 +837,11 @@ bg_plugin_find_by_compression(gavl_codec_id_t id,
                               uint32_t codec_tag,
                               int typemask)
   {
-  int i;
   bg_plugin_info_t * info, *ret = NULL;
   int max_priority = BG_PLUGIN_PRIORITY_MIN - 1;
-
+  int priority;
+  const gavl_array_t * arr;
+  
   if(id == GAVL_CODEC_ID_EXTENDED)
     return find_by_codec_tag(codec_tag, typemask);
   
@@ -844,25 +849,22 @@ bg_plugin_find_by_compression(gavl_codec_id_t id,
   
   while(info)
     {
-    if(!(info->type & typemask) || !info->compressions)
+    if(!(bg_plugin_info_get_type(info) & typemask) ||
+       !(arr = bg_plugin_info_get_codec_tags(info)))
       {
       info = info->next;
       continue;
       }
-    
-    i = 0;
-    while(info->compressions[i] != GAVL_CODEC_ID_NONE)
+
+    if(gavl_int_array_indexof(arr, id) >= 0)
       {
-      if(info->compressions[i] == id)
+      priority = bg_plugin_info_get_priority(info);
+
+      if(max_priority < priority)
         {
-        if(max_priority < info->priority)
-          {
-          max_priority = info->priority;
-          ret = info;
-          break;
-          }
+        max_priority = priority;
+        ret = info;
         }
-      i++;
       }
     info = info->next;
     }
@@ -969,11 +971,11 @@ bg_plugin_info_t * bg_plugin_info_create(const bg_plugin_common_t * plugin)
   bg_plugin_info_set_long_name(new_info, plugin->long_name);
 
   bg_plugin_info_set_description(new_info,plugin->description);
-  
-  new_info->type        = plugin->type; 	 
-  new_info->flags       = plugin->flags; 	 
-  new_info->priority    = plugin->priority;
 
+  bg_plugin_info_set_type(new_info, plugin->type);
+  bg_plugin_info_set_flags(new_info, plugin->flags);
+  bg_plugin_info_set_priority(new_info, plugin->priority);
+  
   if(plugin->type == BG_PLUGIN_ENCODER)
     {
     bg_encoder_plugin_t * encoder;
@@ -993,29 +995,44 @@ static bg_plugin_info_t * plugin_info_create(const bg_plugin_common_t * plugin,
                                              const char * module_filename)
   {
   bg_plugin_info_t * new_info;
-  const bg_parameter_info_t * parameter_info;
   
   new_info = bg_plugin_info_create(plugin);
 
-  new_info->module_filename = gavl_strrep(new_info->module_filename, 	 
-                                        module_filename);
+  bg_plugin_info_set_module_filename(new_info, module_filename);
   
   if(plugin->get_parameters)
     {
-    parameter_info = plugin->get_parameters(plugin_priv);
-    if(parameter_info)
-      new_info->parameters = bg_parameter_info_copy_array(parameter_info);
+    gavl_dictionary_t * params;
+    const bg_parameter_info_t * parameter_info;
+    
+    if((parameter_info = plugin->get_parameters(plugin_priv)))
+      {
+      params = bg_plugin_info_get_parameters_nc(new_info);
+      gavl_parameter_info_append_static(params, parameter_info);
+      }
     }
+  else if(plugin->get_params)
+    {
+    const gavl_dictionary_t * params;
 
+    params = plugin->get_params(plugin_priv);
+    if(params)
+      {
+      gavl_dictionary_copy(bg_plugin_info_get_parameters_nc(new_info),
+                           params);
+      }
+    
+    }
+  
   if(plugin->get_extensions)
     {
-    gavl_array_t * extensions = bg_plugin_info_set_extensions(new_info);
+    gavl_array_t * extensions = bg_plugin_info_get_extensions_nc(new_info);
     bg_string_to_string_array(plugin->get_extensions(plugin_priv), extensions);
     }
 
   if(plugin->get_protocols)
     {
-    gavl_array_t * protocols = bg_plugin_info_set_protocols(new_info);
+    gavl_array_t * protocols = bg_plugin_info_get_protocols_nc(new_info);
     bg_string_to_string_array(plugin->get_protocols(plugin_priv), protocols);
     }
 
@@ -1027,25 +1044,41 @@ static bg_plugin_info_t * plugin_info_create(const bg_plugin_common_t * plugin,
     
     if(encoder->get_audio_parameters)
       {
-      parameter_info = encoder->get_audio_parameters(plugin_priv);
-      new_info->audio_parameters = bg_parameter_info_copy_array(parameter_info);
+      gavl_dictionary_t * params;
+      const bg_parameter_info_t * parameter_info;
+      
+      if((parameter_info = encoder->get_audio_parameters(plugin_priv)) &&
+         (params = bg_plugin_info_get_audio_parameters_nc(new_info)))
+        gavl_parameter_info_append_static(params, parameter_info);
+      
       }
-    
     if(encoder->get_video_parameters)
       {
-      parameter_info = encoder->get_video_parameters(plugin_priv);
-      new_info->video_parameters = bg_parameter_info_copy_array(parameter_info);
+      gavl_dictionary_t * params;
+      const bg_parameter_info_t * parameter_info;
+
+      if((parameter_info = encoder->get_video_parameters(plugin_priv)) &&
+         (params = bg_plugin_info_get_video_parameters_nc(new_info)))
+        gavl_parameter_info_append_static(params, parameter_info);
+
       }
     if(encoder->get_text_parameters)
       {
-      parameter_info = encoder->get_text_parameters(plugin_priv);
-      new_info->text_parameters = bg_parameter_info_copy_array(parameter_info);
+      gavl_dictionary_t * params;
+      const bg_parameter_info_t * parameter_info;
+
+      if((parameter_info = encoder->get_text_parameters(plugin_priv)) &&
+         (params = bg_plugin_info_get_text_parameters_nc(new_info)))
+        gavl_parameter_info_append_static(params, parameter_info);
       }
     if(encoder->get_overlay_parameters)
       {
-      parameter_info = encoder->get_overlay_parameters(plugin_priv);
-      new_info->overlay_parameters =
-        bg_parameter_info_copy_array(parameter_info);
+      gavl_dictionary_t * params;
+      const bg_parameter_info_t * parameter_info;
+
+      if((parameter_info = encoder->get_overlay_parameters(plugin_priv)) &&
+         (params = bg_plugin_info_get_overlay_parameters_nc(new_info)))
+        gavl_parameter_info_append_static(params, parameter_info);
       }
     }
   if(plugin->type & BG_PLUGIN_INPUT)
@@ -1055,7 +1088,7 @@ static bg_plugin_info_t * plugin_info_create(const bg_plugin_common_t * plugin,
 
     if(input->get_mimetypes)
       {
-      gavl_array_t * mimetypes = bg_plugin_info_set_mimetypes(new_info);
+      gavl_array_t * mimetypes = bg_plugin_info_get_mimetypes_nc(new_info);
       bg_string_to_string_array(input->get_mimetypes(plugin_priv), mimetypes);
       }
     
@@ -1066,7 +1099,7 @@ static bg_plugin_info_t * plugin_info_create(const bg_plugin_common_t * plugin,
     bg_image_reader_plugin_t  * ir;
     ir = (bg_image_reader_plugin_t*)plugin;
 
-    mimetypes = bg_plugin_info_set_mimetypes(new_info);
+    mimetypes = bg_plugin_info_get_mimetypes_nc(new_info);
     bg_string_to_string_array(ir->mimetypes, mimetypes);
     }
   if(plugin->type & BG_PLUGIN_IMAGE_WRITER)
@@ -1074,7 +1107,7 @@ static bg_plugin_info_t * plugin_info_create(const bg_plugin_common_t * plugin,
     gavl_array_t * mimetypes;
     bg_image_writer_plugin_t  * iw;
     iw = (bg_image_writer_plugin_t*)plugin;
-    mimetypes = bg_plugin_info_set_mimetypes(new_info);
+    mimetypes = bg_plugin_info_get_mimetypes_nc(new_info);
     bg_string_to_string_array(iw->mimetypes, mimetypes);
     }
   if(plugin->type & (BG_PLUGIN_BACKEND_MDB | BG_PLUGIN_BACKEND_RENDERER))
@@ -1083,7 +1116,7 @@ static bg_plugin_info_t * plugin_info_create(const bg_plugin_common_t * plugin,
     gavl_array_t * protocols;
     p = (bg_backend_plugin_t*)plugin;
 
-    protocols =bg_plugin_info_set_protocols(new_info);
+    protocols =bg_plugin_info_get_protocols_nc(new_info);
     bg_string_to_string_array(p->protocol, protocols);
     }
   if(plugin->type & BG_PLUGIN_CONTROL)
@@ -1092,7 +1125,7 @@ static bg_plugin_info_t * plugin_info_create(const bg_plugin_common_t * plugin,
     gavl_array_t * protocols;
     p = (bg_control_plugin_t*)plugin;
 
-    protocols =bg_plugin_info_set_protocols(new_info);
+    protocols = bg_plugin_info_get_protocols_nc(new_info);
     bg_string_to_string_array(p->protocols, protocols);
     }
   if(plugin->type & (BG_PLUGIN_COMPRESSOR_AUDIO |
@@ -1100,22 +1133,23 @@ static bg_plugin_info_t * plugin_info_create(const bg_plugin_common_t * plugin,
                      BG_PLUGIN_DECOMPRESSOR_AUDIO |
                      BG_PLUGIN_DECOMPRESSOR_VIDEO))
     {
-    int num_compressions = 0;
     const gavl_codec_id_t * cmp;
     bg_codec_plugin_t  * p;
+    gavl_array_t * arr = NULL;
     p = (bg_codec_plugin_t*)plugin;
-
-    if(p->get_compressions)
+    
+    if(p->get_compressions && (cmp = p->get_compressions(plugin_priv)))
       {
-      cmp = p->get_compressions(plugin_priv);
-    
-      while(cmp[num_compressions] != GAVL_CODEC_ID_NONE)
-        num_compressions++;
+      int i = 0;
 
-      new_info->compressions = calloc(num_compressions+1, sizeof(*new_info->compressions));
-      memcpy(new_info->compressions, cmp, (num_compressions+1)*sizeof(*new_info->compressions));
+      arr = bg_plugin_info_get_compressions_nc(new_info);
+      
+      while(cmp[i] != GAVL_CODEC_ID_NONE)
+        {
+        gavl_int_array_append(arr, cmp[i]);
+        i++;
+        }
       }
-    
     }
 
   return new_info;
@@ -1177,6 +1211,8 @@ scan_directory_internal(const char * directory, bg_plugin_info_t ** _file_info,
   bg_plugin_info_t * file_info;
   bg_plugin_info_t * new_info;
   bg_plugin_info_t * tmp_info;
+
+  const gavl_dictionary_t * params;
   
   gavl_dictionary_t * plugin_section;
   gavl_dictionary_t * stream_section;
@@ -1217,7 +1253,7 @@ scan_directory_internal(const char * directory, bg_plugin_info_t ** _file_info,
     new_info = find_by_dll(file_info, filename);
     if(new_info)
       {
-      if(st.st_mtime == new_info->module_time)
+      if(st.st_mtime == bg_plugin_info_get_module_mtime(new_info))
         {
         file_info = remove_from_list(file_info, new_info);
         
@@ -1277,11 +1313,11 @@ scan_directory_internal(const char * directory, bg_plugin_info_t ** _file_info,
     tmp_info = new_info;
     while(tmp_info)
       {
-      tmp_info->module_time = st.st_mtime;
+      bg_plugin_info_set_module_mtime(tmp_info, st.st_mtime);
       
       /* Create parameter entries in the registry */
 
-      if(!(tmp_info->type & SECTION_MASK))
+      if(!(bg_plugin_info_get_type(tmp_info) & SECTION_MASK))
         {
         tmp_info = tmp_info->next;
         continue;
@@ -1289,39 +1325,33 @@ scan_directory_internal(const char * directory, bg_plugin_info_t ** _file_info,
       plugin_section =
         bg_cfg_section_find_subsection(cfg_section, bg_plugin_info_get_name(tmp_info));
     
-      if(tmp_info->parameters)
+      if((params = bg_plugin_info_get_parameters(new_info)))
         {
-        bg_cfg_section_create_items(plugin_section,
-                                    tmp_info->parameters);
+        bg_cfg_section_set_from_params(plugin_section, params);
         }
-      if(tmp_info->audio_parameters)
+      if((params = bg_plugin_info_get_audio_parameters(new_info)))
         {
         stream_section = bg_cfg_section_find_subsection(plugin_section,
                                                         "$audio");
-        
-        bg_cfg_section_create_items(stream_section,
-                                    tmp_info->audio_parameters);
+        bg_cfg_section_set_from_params(stream_section, params);
         }
-      if(tmp_info->video_parameters)
+      if((params = bg_plugin_info_get_video_parameters(new_info)))
         {
         stream_section = bg_cfg_section_find_subsection(plugin_section,
                                                         "$video");
-        bg_cfg_section_create_items(stream_section,
-                                    tmp_info->video_parameters);
+        bg_cfg_section_set_from_params(stream_section, params);
         }
-      if(tmp_info->text_parameters)
+      if((params = bg_plugin_info_get_text_parameters(new_info)))
         {
         stream_section = bg_cfg_section_find_subsection(plugin_section,
                                                         "$text");
-        bg_cfg_section_create_items(stream_section,
-                                    tmp_info->text_parameters);
+        bg_cfg_section_set_from_params(stream_section, params);
         }
-      if(tmp_info->overlay_parameters)
+      if((params = bg_plugin_info_get_overlay_parameters(new_info)))
         {
         stream_section = bg_cfg_section_find_subsection(plugin_section,
                                                         "$overlay");
-        bg_cfg_section_create_items(stream_section,
-                                    tmp_info->overlay_parameters);
+        bg_cfg_section_set_from_params(stream_section, params);
         }
       
       tmp_info = tmp_info->next;
@@ -1364,9 +1394,16 @@ scan_directory(const char * directory, bg_plugin_info_t ** _file_info,
   
   while(file_info)
     {
-    tmp_string = gavl_strdup(file_info->module_filename);
+    if(!(tmp_string = gavl_strdup(bg_plugin_info_get_module_filename(file_info))))
+      {
+      file_info = file_info->next;
+      continue;
+      }
+    
+
     pos = strrchr(tmp_string, '/');
-    if(pos) *pos = '\0';
+    if(pos)
+      *pos = '\0';
     
     if(!strcmp(tmp_string, directory))
       {
@@ -1578,7 +1615,7 @@ bg_plugin_registry_create_1(gavl_dictionary_t * section)
 
   while(tmp_info)
     {
-    if(tmp_info->flags & BG_PLUGIN_UNSUPPORTED)
+    if(bg_plugin_info_get_flags(tmp_info) & BG_PLUGIN_UNSUPPORTED)
       {
       tmp_info_next = tmp_info->next;
       ret->entries = remove_from_list(ret->entries, tmp_info);
@@ -1643,9 +1680,12 @@ static bg_plugin_info_t * find_by_index(bg_plugin_info_t * info,
 
   while(test_info)
     {
-    if((test_info->type & type_mask) &&
+    int test_type = bg_plugin_info_get_type(test_info);
+    int test_flags = bg_plugin_info_get_flags(test_info);
+    
+    if((test_type & type_mask) &&
        ((flag_mask == BG_PLUGIN_ALL) ||
-        !flag_mask || (test_info->flags & flag_mask)))
+        !flag_mask || (test_flags & flag_mask)))
       {
       if(i == index)
         return test_info;
@@ -1655,35 +1695,6 @@ static bg_plugin_info_t * find_by_index(bg_plugin_info_t * info,
     }
   return NULL;
   }
-
-#if 0
-static bg_plugin_info_t * find_by_priority(bg_plugin_info_t * info,
-                                           uint32_t type_mask,
-                                           uint32_t flag_mask)
-  {
-  bg_plugin_info_t * test_info, *ret = NULL;
-  int priority_max = BG_PLUGIN_PRIORITY_MIN - 1;
-  
-  test_info = info;
-
-  while(test_info)
-    {
-    if((test_info->type & type_mask) &&
-       ((flag_mask == BG_PLUGIN_ALL) ||
-        (test_info->flags & flag_mask) ||
-        (!test_info->flags && !flag_mask)))
-      {
-      if(priority_max < test_info->priority)
-        {
-        priority_max = test_info->priority;
-        ret = test_info;
-        }
-      }
-    test_info = test_info->next;
-    }
-  return ret;
-  }
-#endif
 
 const bg_plugin_info_t *
 bg_plugin_find_by_index(int index,
@@ -1720,8 +1731,8 @@ int bg_get_num_plugins(uint32_t type_mask, uint32_t flag_mask)
 
   while(info)
     {
-    if((info->type & type_mask) &&
-       (!flag_mask || (info->flags & flag_mask)))
+    if((bg_plugin_info_get_type(info) & type_mask) &&
+       (!flag_mask || (bg_plugin_info_get_flags(info) & flag_mask)))
       ret++;
 
     info = info->next;
@@ -1752,9 +1763,13 @@ void bg_plugin_ref(bg_plugin_handle_t * h)
 
 static void unload_plugin(bg_plugin_handle_t * h)
   {
+  bg_plugin_api_t api;
+  
   if(h->info)
     {
-    switch(h->info->api)
+    api = bg_plugin_info_get_api(h->info);
+
+    switch(api)
       {
       case BG_PLUGIN_API_GMERLIN:
         if(h->priv && h->plugin->destroy)
@@ -1824,8 +1839,7 @@ void bg_plugin_unref(bg_plugin_handle_t * h)
 
 /* Load cover (or poster or whatever) for a track */
 gavl_video_frame_t * 
-bg_plugin_registry_load_cover_full(bg_plugin_registry_t * r,
-                                   gavl_video_format_t * fmt_ret,
+bg_plugin_registry_load_cover_full(gavl_video_format_t * fmt_ret,
                                    const gavl_dictionary_t * metadata,
                                    int max_width, int max_height,
                                    gavl_pixelformat_t pfmt, int shrink)
@@ -2045,24 +2059,22 @@ bg_plugin_registry_load_cover_full(bg_plugin_registry_t * r,
   }
 
 gavl_video_frame_t * 
-bg_plugin_registry_load_cover(bg_plugin_registry_t * r,
-                              gavl_video_format_t * fmt,
+bg_plugin_registry_load_cover(gavl_video_format_t * fmt,
                               const gavl_dictionary_t * track)
   {
-  return bg_plugin_registry_load_cover_full(r, fmt, track, -1, -1,
+  return bg_plugin_registry_load_cover_full(fmt, track, -1, -1,
                                             GAVL_PIXELFORMAT_NONE, 1);
   }
 
 gavl_video_frame_t * 
-bg_plugin_registry_load_cover_cnv(bg_plugin_registry_t * r,
-                                  const gavl_video_format_t * fmt1,
+bg_plugin_registry_load_cover_cnv(const gavl_video_format_t * fmt1,
                                   const gavl_dictionary_t * track)
   {
   gavl_video_format_t fmt;
   memset(&fmt, 0, sizeof(fmt));
   gavl_video_format_copy(&fmt, fmt1);
   
-  return bg_plugin_registry_load_cover_full(r, &fmt, track, -1, -1,
+  return bg_plugin_registry_load_cover_full(&fmt, track, -1, -1,
                                             GAVL_PIXELFORMAT_NONE, 0);
   }
 
@@ -2108,8 +2120,7 @@ int bg_plugin_registry_probe_image(const char * filename,
 
 
 gavl_video_frame_t *
-bg_plugin_registry_load_image(bg_plugin_registry_t * r,
-                              const char * filename,
+bg_plugin_registry_load_image(const char * filename,
                               gavl_video_format_t * format,
                               gavl_dictionary_t * m)
   {
@@ -2143,8 +2154,7 @@ bg_plugin_registry_load_image(bg_plugin_registry_t * r,
   }
 
 gavl_video_frame_t *
-bg_plugin_registry_load_image_convert(bg_plugin_registry_t * r,
-                                      const char * filename,
+bg_plugin_registry_load_image_convert(const char * filename,
                                       const gavl_video_format_t * format,
                                       gavl_dictionary_t * m)
   {
@@ -2155,7 +2165,7 @@ bg_plugin_registry_load_image_convert(bg_plugin_registry_t * r,
 
   memset(&in_fmt, 0, sizeof(in_fmt));
   
-  in_frame = bg_plugin_registry_load_image(r, filename, &in_fmt, m);
+  in_frame = bg_plugin_registry_load_image(filename, &in_fmt, m);
 
   cnv = gavl_video_converter_create();
 
@@ -2174,8 +2184,7 @@ bg_plugin_registry_load_image_convert(bg_plugin_registry_t * r,
 
 
 void
-bg_plugin_registry_save_image(bg_plugin_registry_t * r,
-                              const char * filename,
+bg_plugin_registry_save_image(const char * filename,
                               gavl_video_frame_t * frame,
                               const gavl_video_format_t * format,
                               const gavl_dictionary_t * m)
@@ -2255,6 +2264,8 @@ void bg_plugin_handle_connect_control(bg_plugin_handle_t * ret)
 static bg_plugin_handle_t * load_plugin(const bg_plugin_info_t * info)
   {
   bg_plugin_handle_t * ret;
+  const char * module_filename;
+  bg_plugin_api_t api;
   
   if(!info)
     return NULL;
@@ -2263,34 +2274,37 @@ static bg_plugin_handle_t * load_plugin(const bg_plugin_info_t * info)
   
   pthread_mutex_init(&ret->mutex, NULL);
 
-  if(info->module_filename)
+  module_filename = bg_plugin_info_get_module_filename(info);
+  api = bg_plugin_info_get_api(info);
+  
+  if(module_filename)
     {
-    if(info->api != BG_PLUGIN_API_LV)
+    if(api != BG_PLUGIN_API_LV)
       {
       /* We need all symbols global because some plugins might reference them */
-      ret->dll_handle = dlopen(info->module_filename, RTLD_NOW | RTLD_GLOBAL);
+      ret->dll_handle = dlopen(module_filename, RTLD_NOW | RTLD_GLOBAL);
       if(!ret->dll_handle)
         {
-        gavl_log(GAVL_LOG_ERROR, LOG_DOMAIN, "dlopen failed for %s: %s", info->module_filename,
+        gavl_log(GAVL_LOG_ERROR, LOG_DOMAIN, "dlopen failed for %s: %s", module_filename,
                dlerror());
         goto fail;
         }
       }
     
-    switch(info->api)
+    switch(api)
       {
       case BG_PLUGIN_API_GMERLIN:
         if(!check_plugin_version(ret->dll_handle))
           {
           gavl_log(GAVL_LOG_ERROR, LOG_DOMAIN, "Plugin %s has no or wrong version",
-                 info->module_filename);
+                   module_filename);
           goto fail;
           }
         ret->plugin = dlsym(ret->dll_handle, "the_plugin");
         if(!ret->plugin)
           {
           gavl_log(GAVL_LOG_ERROR, LOG_DOMAIN, "dlsym failed for %s: %s",
-                 info->module_filename, dlerror());
+                   module_filename, dlerror());
           goto fail;
           }
         ret->priv = ret->plugin->create();
@@ -2343,7 +2357,7 @@ static bg_plugin_handle_t * load_plugin(const bg_plugin_info_t * info)
       
       /* Some plugin types have generic state variables also */
 
-      if(info->type == BG_PLUGIN_OUTPUT_VIDEO)
+      if(bg_plugin_info_get_type(info) == BG_PLUGIN_OUTPUT_VIDEO)
         {
         //      fprintf(stderr, "Apply ov state %p\n", ret->plugin_reg->state);
         //      gavl_dictionary_dump(ret->plugin_reg->state, 2);
@@ -2391,7 +2405,7 @@ static void apply_parameters(bg_plugin_handle_t * ret, const gavl_dictionary_t *
   
   bg_cfg_section_set_from_params(&tmp_section, &params);
   
-  if(ret->info->type & SECTION_MASK)
+  if(ret->plugin->type & SECTION_MASK)
     {
     /* Merge section from plugin registry */
     const gavl_dictionary_t * section =
@@ -2439,7 +2453,7 @@ bg_plugin_handle_t * bg_plugin_load_with_options(const gavl_dictionary_t * dict)
     }
   ret = load_plugin(info);
 
-  if(info->type == BG_PLUGIN_ENCODER)
+  if(bg_plugin_info_get_type(info) == BG_PLUGIN_ENCODER)
     dict = bg_cfg_section_find_subsection_c(dict, "$general");
   
   if(ret && ret->plugin->set_parameter)
@@ -2531,8 +2545,7 @@ static void load_input_plugin(bg_plugin_registry_t * reg,
 
 /* Detect various database features */
 
-static int check_image(bg_plugin_registry_t * plugin_reg,
-                       const char * filename,
+static int check_image(const char * filename,
                        const char * key,
                        gavl_dictionary_t * dict)
   {
@@ -2551,8 +2564,7 @@ static int check_image(bg_plugin_registry_t * plugin_reg,
   return 1;
   }
 
-static void detect_album_cover(bg_plugin_registry_t * plugin_reg,
-                               const char * path, gavl_dictionary_t * dict)
+static void detect_album_cover(const char * path, gavl_dictionary_t * dict)
   {
   char * file = NULL;
   int result;
@@ -2561,7 +2573,7 @@ static void detect_album_cover(bg_plugin_registry_t * plugin_reg,
     return;
   
   file = gavl_sprintf("%s/cover.jpg", path);
-  result = check_image(plugin_reg, file, GAVL_META_COVER_URL, dict);
+  result = check_image(file, GAVL_META_COVER_URL, dict);
   free(file);
 
   if(result)
@@ -2569,8 +2581,7 @@ static void detect_album_cover(bg_plugin_registry_t * plugin_reg,
   
   }
 
-static int detect_movie_poster(bg_plugin_registry_t * plugin_reg,
-                               const char * path, const char * basename, gavl_dictionary_t * dict)
+static int detect_movie_poster(const char * path, const char * basename, gavl_dictionary_t * dict)
   {
   char * file = NULL;
   int result;
@@ -2579,15 +2590,14 @@ static int detect_movie_poster(bg_plugin_registry_t * plugin_reg,
     return 0;
   
   file = gavl_sprintf("%s/%s.jpg", path, basename);
-  result = check_image(plugin_reg, file, GAVL_META_POSTER_URL, dict);
+  result = check_image(file, GAVL_META_POSTER_URL, dict);
   free(file);
 
   return result;
   
   }
 
-static int detect_movie_wallpaper(bg_plugin_registry_t * plugin_reg,
-                                   const char * path, const char * basename, gavl_dictionary_t * dict)
+static int detect_movie_wallpaper(const char * path, const char * basename, gavl_dictionary_t * dict)
   {
   char * file = NULL;
   int result;
@@ -2596,7 +2606,7 @@ static int detect_movie_wallpaper(bg_plugin_registry_t * plugin_reg,
     return 0;
   
   file = gavl_sprintf("%s/%s.fanart.jpg", path, basename);
-  result = check_image(plugin_reg, file, GAVL_META_WALLPAPER_URL, dict);
+  result = check_image(file, GAVL_META_WALLPAPER_URL, dict);
   free(file);
   
   return result;
@@ -2795,8 +2805,7 @@ static int detect_nfo(const char * path, const char * basename, gavl_dictionary_
   return ret;
   }
 
-void bg_plugin_registry_get_container_data(bg_plugin_registry_t * plugin_reg,
-                                           gavl_dictionary_t * container,
+void bg_plugin_registry_get_container_data(gavl_dictionary_t * container,
                                            const gavl_dictionary_t * child)
   {
   const char * container_klass;
@@ -2856,8 +2865,8 @@ void bg_plugin_registry_get_container_data(bg_plugin_registry_t * plugin_reg,
         pos++;
         }
 
-      detect_movie_poster(plugin_reg, path, basename, container_m);
-      detect_movie_wallpaper(plugin_reg, path, basename, container_m);
+      detect_movie_poster(path, basename, container_m);
+      detect_movie_wallpaper(path, basename, container_m);
       detect_nfo(path, basename, container_m);
       }
     }
@@ -2871,8 +2880,8 @@ void bg_plugin_registry_get_container_data(bg_plugin_registry_t * plugin_reg,
       *pos = '\0';
       gavl_strtrim(basename);
       
-      detect_movie_poster(plugin_reg, path, basename, container_m);
-      detect_movie_wallpaper(plugin_reg, path, basename, container_m);
+      detect_movie_poster(path, basename, container_m);
+      detect_movie_wallpaper(path, basename, container_m);
       detect_nfo(path, basename, container_m);
 
       gavl_dictionary_set_string(container_m, GAVL_META_SEARCH_TITLE,
@@ -2892,7 +2901,7 @@ void bg_plugin_registry_get_container_data(bg_plugin_registry_t * plugin_reg,
     gavl_dictionary_set_string(container_m, GAVL_META_SEARCH_TITLE, bg_get_search_string(title));
     gavl_dictionary_set(container_m, GAVL_META_GENRE, gavl_dictionary_get(child_m, GAVL_META_GENRE));
 
-    detect_album_cover(plugin_reg, path, container_m);
+    detect_album_cover(path, container_m);
     }
   
   if(path)
@@ -3031,8 +3040,8 @@ static int input_plugin_finalize_track(bg_plugin_handle_t * h, const char * loca
     if((!strcmp(klass, GAVL_META_CLASS_MOVIE) ||
         !strcmp(klass, GAVL_META_CLASS_MOVIE_PART)))
       {
-      detect_movie_poster(bg_plugin_reg, path, basename, m);
-      detect_movie_wallpaper(bg_plugin_reg, path, basename, m);
+      detect_movie_poster(path, basename, m);
+      detect_movie_wallpaper(path, basename, m);
       detect_nfo(path, basename, m);
       create_language_arrays(ti);
       bg_track_find_subtitles(ti);
@@ -3040,7 +3049,7 @@ static int input_plugin_finalize_track(bg_plugin_handle_t * h, const char * loca
     else if(!strcmp(klass, GAVL_META_CLASS_SONG))
       {
       if(path)
-        detect_album_cover(bg_plugin_reg, path, m);
+        detect_album_cover(path, m);
       }
     else if(!strcmp(klass, GAVL_META_CLASS_TV_EPISODE))
       {
@@ -3065,7 +3074,7 @@ static int input_plugin_finalize_track(bg_plugin_handle_t * h, const char * loca
       bg_track_find_subtitles(ti);
       create_language_arrays(ti);
       
-      if(!detect_movie_poster(bg_plugin_reg, path, basename, m))
+      if(!detect_movie_poster(path, basename, m))
         {
         const char * tag;
         if(basename && (tag = gavl_detect_episode_tag(basename, NULL, NULL, NULL)))
@@ -3078,13 +3087,13 @@ static int input_plugin_finalize_track(bg_plugin_handle_t * h, const char * loca
             tag++;
         
           parent_basename = gavl_strndup(basename, tag);
-          result = detect_movie_poster(bg_plugin_reg, path, parent_basename, m);
+          result = detect_movie_poster(path, parent_basename, m);
           free(parent_basename);
 
           if(!result)
             {
             parent_basename = gavl_strdup(gavl_dictionary_get_string(m, GAVL_META_SHOW));
-            result = detect_movie_poster(bg_plugin_reg, path, parent_basename, m);
+            result = detect_movie_poster(path, parent_basename, m);
             free(parent_basename);
             }
 
@@ -3092,7 +3101,7 @@ static int input_plugin_finalize_track(bg_plugin_handle_t * h, const char * loca
 
         }
       
-      if(!detect_movie_wallpaper(bg_plugin_reg, path, basename, m))
+      if(!detect_movie_wallpaper(path, basename, m))
         {
         const char * tag;
         if(basename && (tag = gavl_detect_episode_tag(basename, NULL, NULL, NULL)))
@@ -3105,13 +3114,13 @@ static int input_plugin_finalize_track(bg_plugin_handle_t * h, const char * loca
             tag++;
         
           parent_basename = gavl_strndup(basename, tag);
-          result = detect_movie_wallpaper(bg_plugin_reg, path, parent_basename, m);
+          result = detect_movie_wallpaper(path, parent_basename, m);
           free(parent_basename);
 
           if(!result)
             {
             parent_basename = gavl_strdup(gavl_dictionary_get_string(m, GAVL_META_SHOW));
-            result = detect_movie_wallpaper(bg_plugin_reg, path, parent_basename, m);
+            result = detect_movie_wallpaper(path, parent_basename, m);
             free(parent_basename);
             }
           
@@ -3458,156 +3467,65 @@ bg_plugin_handle_t * bg_input_plugin_load_full(const char * location, const gavl
   }
 
 
-static const bg_parameter_info_t encoder_section_general[] =
-  {
-    {
-      .name        = "$general",
-      .long_name   = TRS("General"),
-      .type        = BG_PARAMETER_SECTION,
-    },
-    { } // End
-  };
-    
-static const bg_parameter_info_t encoder_section_audio[] =
-  {
-    {
-      .name      = "$audio",
-      .long_name = TRS("Audio"),
-      .type      = BG_PARAMETER_SECTION,
-    },
-    { } // End
-  };
 
-static const bg_parameter_info_t encoder_section_video[] =
-  {
-    {
-      .name      = "$video",
-      .long_name = TRS("Video"),
-      .type      = BG_PARAMETER_SECTION,
-    },
-    { } // End
-  };
 
-static const bg_parameter_info_t encoder_section_overlay[] =
+static void
+create_encoder_parameters(gavl_dictionary_t * ret,
+                          const bg_plugin_info_t * info, int stream_params)
   {
-    {
-      .name      = "$overlay",
-      .long_name = TRS("Overlay subtitles"),
-      .type      = BG_PARAMETER_SECTION,
-    },
-    { } // End
-  };
+  gavl_dictionary_t * section;
+  const gavl_dictionary_t * params;
 
-static const bg_parameter_info_t encoder_section_text[] =
-  {
-    {
-      .name      = "$text",
-      .long_name = TRS("Text subtitles"),
-      .type      = BG_PARAMETER_SECTION,
-    },
-    { } // End
-  };
-
-static bg_parameter_info_t *
-create_encoder_parameters(const bg_plugin_info_t * info, int stream_params)
-  {
-  bg_parameter_info_t * ret = NULL;
-  
+  /* Stream- and global parameters */
   if(stream_params &&
-     (info->audio_parameters ||
-      info->video_parameters ||
-      info->text_parameters ||
-      info->overlay_parameters))
+     (bg_plugin_info_get_audio_parameters(info) ||
+      bg_plugin_info_get_video_parameters(info) ||
+      bg_plugin_info_get_text_parameters(info) ||
+      bg_plugin_info_get_overlay_parameters(info)))
     {
-    int i = 0;
-    const bg_parameter_info_t * src[11];
-    if(info->parameters)
+    if((params = bg_plugin_info_get_parameters(info)))
       {
-      if(info->parameters[0].type != BG_PARAMETER_SECTION)
-        {
-        src[i] = encoder_section_general;
-        i++;
-        }
-      src[i] = info->parameters;
-      i++;
+      section = gavl_parameter_append_section(ret, "$general", TR("General"));
+      gavl_dictionary_copy_value(section, params, GAVL_PARAMETER_PARAMS);
       }
-
-    if(stream_params)
+    if((params = bg_plugin_info_get_audio_parameters(info)))
       {
-      if(info->audio_parameters)
-        {
-        src[i] = encoder_section_audio;
-        i++;
-        src[i] = info->audio_parameters;
-        i++;
-        }
-
-      if(info->text_parameters)
-        {
-        src[i] = encoder_section_text;
-        i++;
-        src[i] = info->text_parameters;
-        i++;
-        }
-
-      if(info->overlay_parameters)
-        {
-        src[i] = encoder_section_overlay;
-        i++;
-        src[i] = info->overlay_parameters;
-        i++;
-        }
-
-      if(info->video_parameters)
-        {
-        src[i] = encoder_section_video;
-        i++;
-        src[i] = info->video_parameters;
-        i++;
-        }
-
+      section = gavl_parameter_append_section(ret, "$audio", TR("Audio"));
+      gavl_dictionary_copy_value(section, params, GAVL_PARAMETER_PARAMS);
       }
-    src[i] = NULL;
-    ret = bg_parameter_info_concat_arrays(src);
+    if((params = bg_plugin_info_get_video_parameters(info)))
+      {
+      section = gavl_parameter_append_section(ret, "$video", TR("Video"));
+      gavl_dictionary_copy_value(section, params, GAVL_PARAMETER_PARAMS);
+      }
+    if((params = bg_plugin_info_get_text_parameters(info)))
+      {
+      section = gavl_parameter_append_section(ret, "$text", TR("Text"));
+      gavl_dictionary_copy_value(section, params, GAVL_PARAMETER_PARAMS);
+      }
+    if((params = bg_plugin_info_get_overlay_parameters(info)))
+      {
+      section = gavl_parameter_append_section(ret, "$overlay", TR("Overlay"));
+      gavl_dictionary_copy_value(section, params, GAVL_PARAMETER_PARAMS);
+      }
     }
-  else if(info->parameters)
-    ret = bg_parameter_info_copy_array(info->parameters);
-  
-  return ret;
+  else if((params = bg_plugin_info_get_parameters(info)))
+    gavl_dictionary_copy(ret, params);
   }
 
-static void set_parameter_info(bg_plugin_registry_t * reg,
-                               uint32_t type_mask,
+static void set_parameter_info(uint32_t type_mask,
                                uint32_t flag_mask,
-                               bg_parameter_info_t * ret, int stream_params)
+                               gavl_dictionary_t * ret, int stream_params)
   {
-  int num_plugins, start_entries, i;
+  int num_plugins, i;
   const bg_plugin_info_t * info;
-
-  //  fprintf(stderr, "set_parameter_info: %d %d\n", type_mask, flag_mask);
+  gavl_dictionary_t * opt;
+  const gavl_dictionary_t * params;
   
   num_plugins =
     bg_get_num_plugins(type_mask, flag_mask);
 
-  start_entries = 0;
-  if(ret->multi_names_nc)
-    {
-    while(ret->multi_names_nc[start_entries])
-      start_entries++;
-    }
-
-#define REALLOC(arr) \
-  ret->arr = realloc(ret->arr, (start_entries + num_plugins + 1)*sizeof(*ret->arr)); \
-  memset(ret->arr + start_entries, 0, (num_plugins + 1)*sizeof(*ret->arr));
-
-  REALLOC(multi_names_nc);
-  REALLOC(multi_labels_nc);
-  REALLOC(multi_parameters_nc);
-  REALLOC(multi_descriptions_nc);
-#undef REALLOC
-    
-  bg_parameter_info_set_const_ptrs(ret);
-
+  
   for(i = 0; i < num_plugins; i++)
     {
     const char * gettext_domain;
@@ -3617,42 +3535,34 @@ static void set_parameter_info(bg_plugin_registry_t * reg,
 
     gettext_domain = bg_plugin_info_get_gettext_domain(info);
     gettext_directory = bg_plugin_info_get_gettext_directory(info);
-    
-    ret->multi_names_nc[start_entries+i] = gavl_strdup(bg_plugin_info_get_name(info));
 
-    //    fprintf(stderr, "set_parameter_info: %d %d %s\n", i, num_plugins, bg_plugin_info_get_name(info));
-    
     bg_bindtextdomain(gettext_domain, gettext_directory);
-    
 
-    ret->multi_descriptions_nc[start_entries+i] =
-      gavl_strdup(TRD(bg_plugin_info_get_description(info),
-                      gettext_domain));
+    opt = gavl_parameter_append_option(ret, bg_plugin_info_get_name(info),
+                                       TRD(bg_plugin_info_get_long_name(info),
+                                           gettext_domain));
+
+    gavl_dictionary_set_string(opt, GAVL_META_DESCRIPTION, 
+                               TRD(bg_plugin_info_get_description(info),
+                                   gettext_domain));
+
     
-    ret->multi_labels_nc[start_entries+i] =
-      gavl_strdup(TRD(bg_plugin_info_get_long_name(info),
-                      gettext_domain));
-    
-    if(info->type == BG_PLUGIN_ENCODER)
-      ret->multi_parameters_nc[start_entries+i] =
-        create_encoder_parameters(info, stream_params);
-    else if(info->parameters)
+    if(bg_plugin_info_get_type(info) == BG_PLUGIN_ENCODER)
+      create_encoder_parameters(opt, info, stream_params);
+    else if((params = bg_plugin_info_get_parameters(info)))
       {
-      ret->multi_parameters_nc[start_entries+i] =
-        bg_parameter_info_copy_array(info->parameters);
+      gavl_dictionary_copy_value(opt, params, GAVL_PARAMETER_PARAMS);
+      gavl_dictionary_copy_value(opt, params, GAVL_PARAMETER_SECTIONS);
       }
     }
   }
   
-void bg_plugin_registry_set_parameter_info(bg_plugin_registry_t * reg,
-                                           uint32_t type_mask,
+void bg_plugin_registry_set_parameter_info(uint32_t type_mask,
                                            uint32_t flag_mask,
-                                           bg_parameter_info_t * ret)
+                                           gavl_dictionary_t * ret)
   {
-  set_parameter_info(reg, type_mask, flag_mask, ret, 1);
+  set_parameter_info(type_mask, flag_mask, ret, 1);
   }
-
-
 
 int bg_input_plugin_set_track(bg_plugin_handle_t * h, int track)
   {
@@ -3889,7 +3799,7 @@ gavl_dictionary_t * bg_input_plugin_get_media_info(bg_plugin_handle_t * h)
   bg_input_plugin_t * plugin;
   gavl_dictionary_t * ret;
   
-  if(!h->info || (h->info->type != BG_PLUGIN_INPUT))
+  if(!h->plugin || (h->plugin->type != BG_PLUGIN_INPUT))
     return 0;
 
   plugin = (bg_input_plugin_t*)h->plugin;
@@ -3960,8 +3870,7 @@ static int set_track_info(bg_plugin_handle_t * h)
   }
 
 
-gavl_dictionary_t * bg_plugin_registry_load_media_info(bg_plugin_registry_t * reg,
-                                                       const char * location1,
+gavl_dictionary_t * bg_plugin_registry_load_media_info(const char * location1,
                                                        int flags)
   {
   int i;
@@ -4078,7 +3987,7 @@ static int load_location(const char * str, int flags, gavl_array_t * ret, int id
   const gavl_dictionary_t * edl;
   
   const gavl_array_t * tracks;
-  gavl_dictionary_t * mi = bg_plugin_registry_load_media_info(bg_plugin_reg, str, flags);
+  gavl_dictionary_t * mi = bg_plugin_registry_load_media_info(str, flags);
 
   if(!mi)
     return 0;
@@ -4602,7 +4511,7 @@ void bg_plugin_registry_list_plugin_parameters(void * data, int * argc,
   char * tmp_string;
   const bg_plugin_info_t * info;
   const gavl_array_t * arr;
-  
+  const gavl_dictionary_t * params;
   if(arg >= *argc)
     {
     fprintf(stderr, "Option -list-plugin-parameters requires an argument\n");
@@ -4626,31 +4535,35 @@ void bg_plugin_registry_list_plugin_parameters(void * data, int * argc,
     tmp_string = gavl_string_array_join(arr, " ");
     fprintf(stderr, "Protocols: %s\n", tmp_string);
     }
-
-
   
-  if(info->parameters)
+  if((params = bg_plugin_info_get_parameters(info)))
     {
     printf("Parameters:\n");
-    bg_cmdline_print_help_parameters(info->parameters);
+    bg_cmdline_print_help_params(params);
     }
-
-  if(info->audio_parameters)
+    
+  if((params = bg_plugin_info_get_audio_parameters(info)))
     {
     printf("Audio parameters:\n");
-    bg_cmdline_print_help_parameters(info->audio_parameters);
+    bg_cmdline_print_help_params(params);
     }
 
-  if(info->video_parameters)
+  if((params = bg_plugin_info_get_video_parameters(info)))
     {
     printf("Video parameters:\n");
-    bg_cmdline_print_help_parameters(info->video_parameters);
+    bg_cmdline_print_help_params(params);
     }
 
-  if(info->overlay_parameters)
+  if((params = bg_plugin_info_get_text_parameters(info)))
+    {
+    printf("Text parameters:\n");
+    bg_cmdline_print_help_params(params);
+    }
+
+  if((params = bg_plugin_info_get_overlay_parameters(info)))
     {
     printf("Overlay parameters:\n");
-    bg_cmdline_print_help_parameters(info->overlay_parameters);
+    bg_cmdline_print_help_params(params);
     }
   
   bg_cmdline_remove_arg(argc, _argv, arg);
@@ -4663,7 +4576,7 @@ int bg_plugin_config_parse_single(gavl_dictionary_t * dict,
   {
   const char * pos;
   const bg_plugin_info_t * info;
-  
+  const gavl_dictionary_t * params;
   const char * name;
   
   if(!(pos = gavl_find_char_c(string, '?')))
@@ -4684,10 +4597,13 @@ int bg_plugin_config_parse_single(gavl_dictionary_t * dict,
     return 0;
     }
 
-  if(pos)
-    return bg_parameter_parse_string(pos, dict, info->parameters);
-  else
-    return 1;
+  params = bg_plugin_info_get_parameters(info);
+  
+  if(pos && params)
+    {
+    gavl_parameter_parse_string(pos, '&', dict, params, NULL);
+    }
+  return 1;
   }
 
 
@@ -5259,7 +5175,7 @@ bg_plugin_registry_extract_embedded_cover(const char * uri,
   const gavl_buffer_t * buf_src;
   gavl_dictionary_t * mi;
   
-  if(!(mi = bg_plugin_registry_load_media_info(bg_plugin_reg, uri, 0)))
+  if(!(mi = bg_plugin_registry_load_media_info(uri, 0)))
     return 0;
   
   if((dict = gavl_get_track(mi, 0)) &&
@@ -5337,6 +5253,50 @@ int bg_plugin_info_get_max_overlay_streams(const bg_plugin_info_t * inf)
     return 0;
   
   }
+
+int bg_plugin_info_get_index(const bg_plugin_info_t * inf)
+  {
+  int ret = 0;
+  gavl_dictionary_get_int(&inf->dict, BG_PLUGIN_INDEX, &ret);
+  return ret;
+  }
+
+int bg_plugin_info_get_api(const bg_plugin_info_t * inf)
+  {
+  int ret = 0;
+  gavl_dictionary_get_int(&inf->dict, BG_PLUGIN_API, &ret);
+  return ret;
+  }
+
+int bg_plugin_info_get_type(const bg_plugin_info_t * inf)
+  {
+  int ret = 0;
+  gavl_dictionary_get_int(&inf->dict, BG_PLUGIN_TYPE, &ret);
+  return ret;
+  }
+
+int bg_plugin_info_get_flags(const bg_plugin_info_t * inf)
+  {
+  int ret = 0;
+  gavl_dictionary_get_int(&inf->dict, BG_PLUGIN_FLAGS, &ret);
+  return ret;
+  }
+
+int bg_plugin_info_get_priority(const bg_plugin_info_t * inf)
+  {
+  int ret = 0;
+  gavl_dictionary_get_int(&inf->dict, BG_PLUGIN_PRIORITY, &ret);
+  return ret;
+  }
+
+
+int64_t bg_plugin_info_get_module_mtime(const bg_plugin_info_t * inf)
+  {
+  int64_t ret = GAVL_TIME_UNDEFINED;
+  gavl_dictionary_get_long(&inf->dict, BG_PLUGIN_MODULE_MTIME, &ret);
+  return ret;
+  }
+
 
 void bg_plugin_info_set_max_audio_streams(bg_plugin_info_t * inf, int i)
   {

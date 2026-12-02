@@ -765,7 +765,7 @@ static bg_plugin_info_t * get_input_info(const bg_input_plugin_t * plugin, int s
 
   ret = bg_plugin_info_create(&plugin->common);
 
-  ext = bg_plugin_info_set_extensions(ret);
+  ext = bg_plugin_info_get_extensions_nc(ret);
   
   if(still)  
     {
@@ -786,7 +786,8 @@ bg_plugin_info_t * bg_singlepic_input_info(void)
   bg_plugin_info_t * ret;
   ret = get_input_info(&input_plugin, 0);
   if(ret)
-    ret->parameters = bg_parameter_info_copy_array(parameters_input);
+    gavl_parameter_info_append_static(bg_plugin_info_get_parameters_nc(ret),
+                                      parameters_input);
   return ret;
   }
 
@@ -794,8 +795,10 @@ bg_plugin_info_t * bg_singlepic_stills_input_info(void)
   {
   bg_plugin_info_t * ret;
   ret = get_input_info(&input_plugin_stills, 1);
+
   if(ret)
-    ret->parameters = bg_parameter_info_copy_array(parameters_input_still);
+    gavl_parameter_info_append_static(bg_plugin_info_get_parameters_nc(ret),
+                                      parameters_input_still);
   return ret;
   }
 
@@ -887,15 +890,6 @@ void * bg_singlepic_stills_input_create()
 
 /* Encoder stuff */
 
-static const bg_parameter_info_t parameters_encoder[] =
-  {
-    {
-      .name =        "plugin",
-      .long_name =   TRS("Plugin"),
-      .type =        BG_PARAMETER_MULTI_MENU,
-    },
-    { /* End */ }
-  };
 
 typedef struct
   {
@@ -906,8 +900,8 @@ typedef struct
   bg_image_writer_plugin_t * image_writer;
   
   gavl_dictionary_t metadata;
-  
-  bg_parameter_info_t * parameters;
+
+  gavl_dictionary_t params;
   
   int64_t frame_counter;
   
@@ -977,23 +971,22 @@ static int iw_callbacks_create_output_file(void * priv, const char * filename)
   return 1;
   }
 
-static bg_parameter_info_t *
-create_encoder_parameters(void)
-  {
-  bg_parameter_info_t * ret = bg_parameter_info_copy_array(parameters_encoder);
-  bg_plugin_registry_set_parameter_info(bg_plugin_reg,
-                                        BG_PLUGIN_IMAGE_WRITER,
-                                        BG_PLUGIN_FILE, &ret[0]);
-  return ret;
-  }
 
-static const bg_parameter_info_t * get_parameters_encoder(void * priv)
+static const gavl_dictionary_t * get_params_encoder(void * priv)
   {
   encoder_t * enc = priv;
-  
-  if(!enc->parameters)
-    enc->parameters = create_encoder_parameters();
-  return enc->parameters;
+
+  if(!gavl_parameter_num_params(&enc->params))
+    {
+    gavl_dictionary_t * param =
+      gavl_parameter_append_param(&enc->params,
+                                  "plugin", TRS("Plugin"), 
+                                  GAVL_PARAMETER_MULTI_MENU);
+    bg_plugin_registry_set_parameter_info(BG_PLUGIN_IMAGE_WRITER,
+                                          BG_PLUGIN_FILE, param);
+    
+    }
+  return &enc->params;
   }
 
 static void set_parameter_encoder(void * priv, const char * name, 
@@ -1287,10 +1280,7 @@ static void destroy_encoder(void * data)
   encoder_t * e = data;
   close_encoder(data, 0);
 
-  if(e->parameters)
-    {
-    bg_parameter_info_destroy_array(e->parameters);
-    }
+  gavl_dictionary_free(&e->params);
   free(e);
   }
 
@@ -1309,7 +1299,7 @@ const bg_encoder_plugin_t encoder_plugin =
       .priority =       BG_PLUGIN_PRIORITY_MAX,
       .create =         NULL,
       .destroy =        destroy_encoder,
-      .get_parameters = get_parameters_encoder,
+      .get_params    = get_params_encoder,
       .set_parameter =  set_parameter_encoder
     },
     
@@ -1353,11 +1343,19 @@ const bg_plugin_common_t * bg_singlepic_encoder_get()
 bg_plugin_info_t * bg_singlepic_encoder_info()
   {
   bg_plugin_info_t * ret;
+  gavl_dictionary_t * param;
   
   if(!bg_get_num_plugins(BG_PLUGIN_IMAGE_WRITER, BG_PLUGIN_FILE))
     return NULL;
   ret = bg_plugin_info_create(&encoder_plugin.common);
-  ret->parameters = create_encoder_parameters();
+
+  param =
+    gavl_parameter_append_param(bg_plugin_info_get_parameters_nc(ret),
+                                "plugin", TRS("Plugin"), 
+                                GAVL_PARAMETER_MULTI_MENU);
+  bg_plugin_registry_set_parameter_info(BG_PLUGIN_IMAGE_WRITER,
+                                        BG_PLUGIN_FILE, param);
+  
   return ret;
   }
 

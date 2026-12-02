@@ -81,7 +81,7 @@ int main(int argc, char ** argv)
   
 
   frame_1 =
-    bg_plugin_registry_load_image(bg_plugin_reg, argv[1], &format_1, NULL);  
+    bg_plugin_registry_load_image(argv[1], &format_1, NULL);  
   if(!frame_1)
     {
     fprintf(stderr, "Cannot open %s\n", argv[1]);
@@ -110,8 +110,7 @@ int main(int argc, char ** argv)
 
     filename = gavl_sprintf("%s_%c.%s", argv[2], get_channel_name(ch), argv[3]);
     
-    bg_plugin_registry_save_image(bg_plugin_reg,
-                                  filename,
+    bg_plugin_registry_save_image(filename,
                                   frame_2,
                                   &format_2, &m);
     

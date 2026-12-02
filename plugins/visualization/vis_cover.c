@@ -124,8 +124,7 @@ static int load_frame(cover_t * s, const gavl_dictionary_t * track)
     s->frame = NULL;
     }
   else
-    s->frame = bg_plugin_registry_load_cover_cnv(bg_plugin_reg,
-                                                 &s->vfmt,
+    s->frame = bg_plugin_registry_load_cover_cnv(&s->vfmt,
                                                  gavl_track_get_metadata(track));
   if(!s->frame)
     {

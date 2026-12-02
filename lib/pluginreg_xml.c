@@ -59,42 +59,6 @@ type_names[] =
     { NULL,                      BG_PLUGIN_NONE }
   };
 
-static const struct
-  {
-  char * name;
-  int api;
-  }
-api_names[] =
-  {
-    { "gmerlin",                 BG_PLUGIN_API_GMERLIN },
-    { "ladspa",                  BG_PLUGIN_API_LADSPA  },
-    { "lv",                      BG_PLUGIN_API_LV  },
-    { "frei0r",                  BG_PLUGIN_API_FREI0R },
-    { NULL,                  BG_PLUGIN_NONE }
-  };
-
-static const struct
-  {
-  char * name;
-  int flag;
-  }
-flag_names[] =
-  {
-    { "File",           BG_PLUGIN_FILE            },
-    { "URL",            BG_PLUGIN_URL             },
-    { "Pipe",           BG_PLUGIN_PIPE            }, /* Plugin reads from stdin */
-    { "Tuner",          BG_PLUGIN_TUNER           }, /* Plugin has tuner */
-    { "Filter1",        BG_PLUGIN_FILTER_1        }, /* Filter with one input port */
-    { "Broadcast",      BG_PLUGIN_BROADCAST       },
-    { "OVStill",        BG_PLUGIN_OV_STILL        },
-    { "Overlays",       BG_PLUGIN_HANDLES_OVERLAYS },
-    { "Unsupported",    BG_PLUGIN_UNSUPPORTED     },
-    { "NeedsHTTP",      BG_PLUGIN_NEEDS_HTTP_SERVER     },
-    { "NeedsTerminal",  BG_PLUGIN_NEEDS_TERMINAL  },
-    { "NoMUX",          BG_PLUGIN_NOMUX           },
-    { "Realtime",       BG_PLUGIN_REALTIME        },
-    { NULL,    0                                  },
-  };
 
 static const char * const plugin_key            = "PLUGIN";
 static const char * const plugin_registry_key   = "PLUGIN_REGISTRY2";
@@ -102,25 +66,7 @@ static const char * const plugin_registry_key   = "PLUGIN_REGISTRY2";
 static const char * const dict_key              = "DICT";
 
 
-static const char * const compressions_key      = "COMPRESSIONS";
-static const char * const codec_tags_key        = "CODEC_TAGS";
-static const char * const module_filename_key   = "MODULE_FILENAME";
-static const char * const module_time_key       = "MODULE_TIME";
-static const char * const type_key              = "TYPE";
-static const char * const flags_key             = "FLAGS";
-static const char * const priority_key          = "PRIORITY";
 
-static const char * const parameters_key       = "PARAMETERS";
-static const char * const audio_parameters_key = "AUDIO_PARAMETERS";
-static const char * const video_parameters_key = "VIDEO_PARAMETERS";
-static const char * const text_parameters_key = "TEXT_PARAMETERS";
-static const char * const overlay_parameters_key = "OVERLAY_PARAMETERS";
-
-static const char * const gettext_domain_key   = "GETTEXT_DOMAIN";
-static const char * const gettext_directory_key       = "GETTEXT_DIRECTORY";
-
-static const char * const api_key                  = "API";
-static const char * const index_key                = "INDEX";
 
 const char * bg_plugin_type_to_string(bg_plugin_type_t type)
   {
@@ -153,11 +99,7 @@ bg_plugin_type_t bg_plugin_type_from_string(const char * name)
 
 static bg_plugin_info_t * load_plugin(xmlDocPtr doc, xmlNodePtr node)
   {
-  char * tmp_string;
   xmlNodePtr cur;
-  int index;
-  char * start_ptr;
-  char * end_ptr;
   bg_plugin_info_t * ret;
   
   ret = calloc(1, sizeof(*ret));
@@ -178,185 +120,17 @@ static bg_plugin_info_t * load_plugin(xmlDocPtr doc, xmlNodePtr node)
       cur = cur->next;
       continue;
       }
-    else if(!BG_XML_STRCMP(cur->name, parameters_key))
-      {
-      ret->parameters = bg_xml_2_parameters(doc, cur);
-      cur = cur->next;
-      continue;
-      }
-    else if(!BG_XML_STRCMP(cur->name, audio_parameters_key))
-      {
-      ret->audio_parameters = bg_xml_2_parameters(doc, cur);
-      cur = cur->next;
-      continue;
-      }
-    else if(!BG_XML_STRCMP(cur->name, video_parameters_key))
-      {
-      ret->video_parameters = bg_xml_2_parameters(doc, cur);
-      cur = cur->next;
-      continue;
-      }
-    else if(!BG_XML_STRCMP(cur->name, text_parameters_key))
-      {
-      ret->text_parameters = bg_xml_2_parameters(doc, cur);
-      cur = cur->next;
-      continue;
-      }
-    else if(!BG_XML_STRCMP(cur->name, overlay_parameters_key))
-      {
-      ret->overlay_parameters = bg_xml_2_parameters(doc, cur);
-      cur = cur->next;
-      continue;
-      }
-    
-    tmp_string = (char*)xmlNodeListGetString(doc, cur->children, 1);
-
-    if(!BG_XML_STRCMP(cur->name, compressions_key))
-      {
-      int num;
-      char ** comp_list;
-
-      comp_list = gavl_strbreak(tmp_string, ' ');
-
-      num = 0;
-      while(comp_list[num])
-        num++;
-      ret->compressions = calloc(num+1, sizeof(*ret->compressions));
-
-      num = 0;
-      
-      while(comp_list[num])
-        {
-        ret->compressions[num] = gavl_compression_from_short_name(comp_list[num]);
-        num++;
-        }
-      gavl_strbreak_free(comp_list);
-      }
-    else if(!BG_XML_STRCMP(cur->name, codec_tags_key))
-      {
-      int num;
-      char ** comp_list;
-
-      comp_list = gavl_strbreak(tmp_string, ' ');
-
-      num = 0;
-      while(comp_list[num])
-        num++;
-      ret->codec_tags = calloc(num+1, sizeof(*ret->codec_tags));
-
-      num = 0;
-      
-      while(comp_list[num])
-        {
-        ret->codec_tags[num] = atoi(comp_list[num]);
-        num++;
-        }
-      gavl_strbreak_free(comp_list);
-      }
-    else if(!BG_XML_STRCMP(cur->name, module_filename_key))
-      {
-      ret->module_filename = gavl_strrep(ret->module_filename, tmp_string);
-      }
-    else if(!BG_XML_STRCMP(cur->name, gettext_domain_key))
-      {
-      bg_plugin_info_set_gettext_domain(ret, tmp_string);
-      }
-    else if(!BG_XML_STRCMP(cur->name, gettext_directory_key))
-      {
-      bg_plugin_info_set_gettext_directory(ret, tmp_string);
-      }
-    else if(!BG_XML_STRCMP(cur->name, module_time_key))
-      {
-      sscanf(tmp_string, "%ld", &ret->module_time);
-      }
-    else if(!BG_XML_STRCMP(cur->name, priority_key))
-      {
-      sscanf(tmp_string, "%d", &ret->priority);
-      }
-    else if(!BG_XML_STRCMP(cur->name, index_key))
-      {
-      sscanf(tmp_string, "%d", &ret->index);
-      }
-    else if(!BG_XML_STRCMP(cur->name, type_key))
-      {
-      ret->type = bg_plugin_type_from_string(tmp_string);
-      }
-    else if(!BG_XML_STRCMP(cur->name, api_key))
-      {
-      index = 0;
-      while(api_names[index].name)
-        {
-        if(!strcmp(tmp_string, api_names[index].name))
-          {
-          ret->api = api_names[index].api;
-          break;
-          }
-        index++;
-        }
-      }
-    else if(!BG_XML_STRCMP(cur->name, flags_key))
-      {
-      start_ptr = tmp_string;
-      
-      while(1)
-        {
-        if(!start_ptr) break;
-        
-        end_ptr = strchr(start_ptr, '|');
-        if(!end_ptr)
-          end_ptr = &start_ptr[strlen(start_ptr)];
-
-        index = 0;
-        while(flag_names[index].name)
-          {
-          if(!strncmp(flag_names[index].name, start_ptr, end_ptr - start_ptr))
-            ret->flags |= flag_names[index].flag;
-          index++;
-          }
-        if(*end_ptr == '\0')
-          break;
-        start_ptr = end_ptr;
-        
-        start_ptr++;
-        }
-      }
-    xmlFree(tmp_string);
     cur = cur->next;
     }
   return ret;
   }
 
-static const char * get_flag_name(uint32_t flag)
-  {
-  int index = 0;
-  
-  while(flag_names[index].name)
-    {
-    if(flag_names[index].flag == flag)
-      break;
-    else
-      index++;
-    }
-  return flag_names[index].name;
-  }
-
 
 static void save_plugin(xmlNodePtr parent, const bg_plugin_info_t * info)
   {
-  char buffer[1024];
-  int index;
-  int i;
-  int num_flags;
-  const char * flag_name;
-  const char * type_name;
-  const char * var;
-  uint32_t flag;
-  
   xmlNodePtr xml_plugin;
   xmlNodePtr xml_item;
-  char * tmp_string;
-  
-  //  fprintf(stderr, "Save plugin: %s\n", info->name);
+  // fprintf(stderr, "Save plugin: %s\n", bg_plugin_info_get_name(info));
   
   xmlAddChild(parent, BG_XML_NEW_TEXT("\n"));
     
@@ -368,170 +142,7 @@ static void save_plugin(xmlNodePtr parent, const bg_plugin_info_t * info)
 
   bg_dictionary_2_xml(xml_item, &info->dict, 2);
   
-  xml_item = xmlNewTextChild(xml_plugin, NULL, (xmlChar*)module_filename_key,
-                             NULL);
-  xmlAddChild(xml_item, BG_XML_NEW_TEXT(info->module_filename));
-  xmlAddChild(xml_plugin, BG_XML_NEW_TEXT("\n"));
   
-  if(info->compressions)
-    {
-    int index = 0;
-    tmp_string = NULL;
-    
-    while(info->compressions[index] != GAVL_CODEC_ID_NONE)
-      {
-      if(index)
-        tmp_string = gavl_strcat(tmp_string, " ");
-      tmp_string = gavl_strcat(tmp_string, gavl_compression_get_short_name(info->compressions[index]));
-      index++;
-      }
-    
-    xml_item = xmlNewTextChild(xml_plugin, NULL, (xmlChar*)compressions_key, NULL);
-    xmlAddChild(xml_item, BG_XML_NEW_TEXT(tmp_string));
-    xmlAddChild(xml_plugin, BG_XML_NEW_TEXT("\n"));
-    free(tmp_string);
-    }
-  if(info->codec_tags)
-    {
-    int index = 0;
-    tmp_string = NULL;
-    
-    while(info->codec_tags[index])
-      {
-      char buf[16];
-      
-      if(index)
-        tmp_string = gavl_strcat(tmp_string, " ");
-      
-      snprintf(buf, 16, "%d", info->codec_tags[index]);
-      tmp_string = gavl_strcat(tmp_string, buf);
-      index++;
-      }
-    
-    xml_item = xmlNewTextChild(xml_plugin, NULL, (xmlChar*)codec_tags_key, NULL);
-    xmlAddChild(xml_item, BG_XML_NEW_TEXT(tmp_string));
-    xmlAddChild(xml_plugin, BG_XML_NEW_TEXT("\n"));
-    free(tmp_string);
-    }
-
-  if((var = bg_plugin_info_get_gettext_domain(info)))
-    {
-    xml_item = xmlNewTextChild(xml_plugin, NULL, (xmlChar*)gettext_domain_key, NULL);
-    xmlAddChild(xml_item, BG_XML_NEW_TEXT(var));
-    xmlAddChild(xml_plugin, BG_XML_NEW_TEXT("\n"));
-    }
-  if((var = bg_plugin_info_get_gettext_directory(info)))
-    {
-    xml_item = xmlNewTextChild(xml_plugin, NULL, (xmlChar*)gettext_directory_key, NULL);
-    xmlAddChild(xml_item, BG_XML_NEW_TEXT(var));
-    xmlAddChild(xml_plugin, BG_XML_NEW_TEXT("\n"));
-    }
-
-  xml_item = xmlNewTextChild(xml_plugin, NULL, (xmlChar*)module_time_key, NULL);
-  sprintf(buffer, "%ld", info->module_time);
-  xmlAddChild(xml_item, BG_XML_NEW_TEXT(buffer));
-  xmlAddChild(xml_plugin, BG_XML_NEW_TEXT("\n"));
-
-  xml_item = xmlNewTextChild(xml_plugin, NULL, (xmlChar*)priority_key, NULL);
-  sprintf(buffer, "%d", info->priority);
-  xmlAddChild(xml_item, BG_XML_NEW_TEXT(buffer));
-  xmlAddChild(xml_plugin, BG_XML_NEW_TEXT("\n"));
-
-
-  
-  if(info->parameters)
-    {
-    xml_item = xmlNewTextChild(xml_plugin, NULL, (xmlChar*)parameters_key, NULL);
-    bg_parameters_2_xml(info->parameters, xml_item);
-    xmlAddChild(xml_plugin, BG_XML_NEW_TEXT("\n"));
-    }
-  if(info->audio_parameters)
-    {
-    xml_item = xmlNewTextChild(xml_plugin, NULL, (xmlChar*)audio_parameters_key, NULL);
-    bg_parameters_2_xml(info->audio_parameters, xml_item);
-    xmlAddChild(xml_plugin, BG_XML_NEW_TEXT("\n"));
-    }
-  if(info->video_parameters)
-    {
-    xml_item = xmlNewTextChild(xml_plugin, NULL, (xmlChar*)video_parameters_key, NULL);
-    bg_parameters_2_xml(info->video_parameters, xml_item);
-    xmlAddChild(xml_plugin, BG_XML_NEW_TEXT("\n"));
-    }
-  if(info->text_parameters)
-    {
-    xml_item = xmlNewTextChild(xml_plugin, NULL, (xmlChar*)text_parameters_key, NULL);
-    bg_parameters_2_xml(info->text_parameters, xml_item);
-    xmlAddChild(xml_plugin, BG_XML_NEW_TEXT("\n"));
-    }
-  if(info->overlay_parameters)
-    {
-    xml_item = xmlNewTextChild(xml_plugin, NULL, (xmlChar*)overlay_parameters_key, NULL);
-    bg_parameters_2_xml(info->overlay_parameters, xml_item);
-    xmlAddChild(xml_plugin, BG_XML_NEW_TEXT("\n"));
-    }
-  
-  index = 0;
-  
-  if((type_name = bg_plugin_type_to_string(info->type)))
-    {
-    xml_item = xmlNewTextChild(xml_plugin, NULL, (xmlChar*)type_key, NULL);
-    xmlAddChild(xml_item, BG_XML_NEW_TEXT(type_name));
-    xmlAddChild(xml_plugin, BG_XML_NEW_TEXT("\n"));
-    }
-  
-  if(info->api)
-    {
-    index = 0;
-    while(api_names[index].name)
-      {
-      if(info->api == api_names[index].api)
-        {
-        xml_item = xmlNewTextChild(xml_plugin, NULL, (xmlChar*)api_key, NULL);
-        xmlAddChild(xml_item, BG_XML_NEW_TEXT(api_names[index].name));
-        xmlAddChild(xml_plugin, BG_XML_NEW_TEXT("\n"));
-        break;
-        }
-      index++;
-      }
-
-    xml_item = xmlNewTextChild(xml_plugin, NULL, (xmlChar*)index_key, NULL);
-    sprintf(buffer, "%d", info->index);
-    xmlAddChild(xml_item, BG_XML_NEW_TEXT(buffer));
-    xmlAddChild(xml_plugin, BG_XML_NEW_TEXT("\n"));
-    }
-  
-  /* Write flags */
-
-  if(info->flags)
-    {
-    num_flags = 0;
-    
-    for(i = 0; i < 32; i++)
-      {
-      flag = (1<<i);
-      if(info->flags & flag)
-        num_flags++;
-      }
-    buffer[0] = '\0';
-    index = 0;
-  
-    for(i = 0; i < 32; i++)
-      {
-      flag = (1<<i);
-      if(!(info->flags & flag))
-        continue;
-    
-      flag_name = get_flag_name(flag);
-      strcat(buffer, flag_name);
-      if(index < num_flags-1)
-        strcat(buffer, "|");
-      index++;
-      }
-    xml_item = xmlNewTextChild(xml_plugin, NULL, (xmlChar*)flags_key, NULL);
-    xmlAddChild(xml_item, BG_XML_NEW_TEXT(buffer));
-    xmlAddChild(xml_plugin, BG_XML_NEW_TEXT("\n"));
-    }
-
   }
 
 bg_plugin_info_t * bg_plugin_registry_load(const char * filename)
@@ -565,9 +176,7 @@ bg_plugin_info_t * bg_plugin_registry_load(const char * filename)
     if(node->name && !BG_XML_STRCMP(node->name, plugin_key))
       {
       new = load_plugin(xml_doc, node);
-      if(!new->module_filename)
-        bg_plugin_info_destroy(new);
-      else if(!ret)
+      if(!ret)
         {
         ret = new;
         end = ret;
@@ -603,7 +212,7 @@ void bg_plugin_registry_save(bg_plugin_info_t * info)
   xmlDocSetRootElement(xml_doc, xml_registry);
   while(info)
     {
-    if(info->module_filename) /* We save only external plugins */
+    if(bg_plugin_info_get_module_filename(info)) /* We save only external plugins */
       save_plugin(xml_registry, info);
     info = info->next;
     }

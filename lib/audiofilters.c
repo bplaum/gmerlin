@@ -263,15 +263,14 @@ bg_audio_filter_chain_set_parameter(void * data, const char * name,
             {
             f = ch->filters + i;
         
-            if(f->plugin->common.set_parameter && f->handle->info->parameters)
+            if(f->plugin->common.set_parameter)
               {
-              bg_cfg_section_apply(val->v.array->entries[i].v.dictionary,
-                                   f->handle->info->parameters,
-                                   f->plugin->common.set_parameter,
-                                   f->handle->priv);
+              bg_cfg_section_apply_params(val->v.array->entries[i].v.dictionary,
+                                          bg_plugin_info_get_parameters(f->handle->info),
+                                          f->plugin->common.set_parameter,
+                                          f->handle->priv);
               if(f->plugin->need_restart && f->plugin->need_restart(f->handle->priv))
                 ch->need_restart = 1;
-
               }
             }
 
@@ -287,8 +286,6 @@ bg_audio_filter_chain_set_parameter(void * data, const char * name,
       gavl_array_reset(&ch->filter_arr);
       gavl_array_copy(&ch->filter_arr, val->v.array);
       }
-
-
     }
   
   return;

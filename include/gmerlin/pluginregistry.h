@@ -108,6 +108,8 @@ typedef struct bg_plugin_info_s  bg_plugin_info_t;
 #define BG_PLUGIN_MIMETYPES         "mimetypes"
 #define BG_PLUGIN_EXTENSIONS        "extensions"
 #define BG_PLUGIN_PROTOCOLS         "protocols"
+#define BG_PLUGIN_COMPRESSIONS      "compressions"
+#define BG_PLUGIN_CODEC_TAGS        "codectags"
 
 #define BG_PLUGIN_MAX_AUDIO_STREAMS   "max_astreams"
 #define BG_PLUGIN_MAX_VIDEO_STREAMS   "max_vstreams"
@@ -118,6 +120,20 @@ typedef struct bg_plugin_info_s  bg_plugin_info_t;
 #define BG_PLUGIN_MIN_VIDEO_STREAMS   "min_vstreams"
 #define BG_PLUGIN_MIN_TEXT_STREAMS    "min_tstreams"
 #define BG_PLUGIN_MIN_OVERLAY_STREAMS "min_ostreams"
+
+#define BG_PLUGIN_PARAMS              "params"
+#define BG_PLUGIN_AUDIO_PARAMS        "audio_params"
+#define BG_PLUGIN_VIDEO_PARAMS        "video_params"
+#define BG_PLUGIN_TEXT_PARAMS         "text_params"
+#define BG_PLUGIN_OVERLAY_PARAMS      "overlay_params"
+
+#define BG_PLUGIN_MODULE_FILENAME     GAVL_META_URI
+#define BG_PLUGIN_MODULE_MTIME        GAVL_META_MTIME
+#define BG_PLUGIN_INDEX               GAVL_META_IDX
+#define BG_PLUGIN_TYPE                "type"
+#define BG_PLUGIN_FLAGS               "flags"
+#define BG_PLUGIN_API                 "api"
+#define BG_PLUGIN_PRIORITY            "priority"
 
 
 int bg_plugin_info_get_max_audio_streams(const bg_plugin_info_t * inf);
@@ -140,6 +156,28 @@ void bg_plugin_info_set_min_video_streams(bg_plugin_info_t * inf, int i);
 void bg_plugin_info_set_min_text_streams(bg_plugin_info_t * inf, int i);
 void bg_plugin_info_set_min_overlay_streams(bg_plugin_info_t * inf, int i);
 
+int64_t bg_plugin_info_get_module_mtime(const bg_plugin_info_t * inf);
+
+int bg_plugin_info_get_index(const bg_plugin_info_t * inf);
+int bg_plugin_info_get_api(const bg_plugin_info_t * inf);
+int bg_plugin_info_get_type(const bg_plugin_info_t * inf);
+int bg_plugin_info_get_flags(const bg_plugin_info_t * inf);
+int bg_plugin_info_get_priority(const bg_plugin_info_t * inf);
+
+#define bg_plugin_info_set_index(inf, idx)                          \
+  gavl_dictionary_set_int(&inf->dict, BG_PLUGIN_INDEX, idx)
+
+#define bg_plugin_info_set_api(inf, i)              \
+  gavl_dictionary_set_int(&inf->dict, BG_PLUGIN_API, i)
+
+#define bg_plugin_info_set_type(inf, i)                  \
+  gavl_dictionary_set_int(&inf->dict, BG_PLUGIN_TYPE, i)
+
+#define bg_plugin_info_set_flags(inf, i)                  \
+  gavl_dictionary_set_int(&inf->dict, BG_PLUGIN_FLAGS, i)
+
+#define bg_plugin_info_set_priority(inf, i)                        \
+  gavl_dictionary_set_int(&inf->dict, BG_PLUGIN_PRIORITY, i)
 
 #define bg_plugin_info_get_gettext_domain(inf) \
   gavl_dictionary_get_string(&inf->dict, BG_PLUGIN_GETTEXT_DOMAIN)
@@ -153,6 +191,10 @@ void bg_plugin_info_set_min_overlay_streams(bg_plugin_info_t * inf, int i);
 #define bg_plugin_info_get_long_name(inf) \
   gavl_dictionary_get_string(&inf->dict, GAVL_META_LABEL)
 
+#define bg_plugin_info_get_module_filename(inf) \
+  gavl_dictionary_get_string(&inf->dict, BG_PLUGIN_MODULE_FILENAME)
+
+
 #define bg_plugin_info_get_description(inf) \
   gavl_dictionary_get_string(&inf->dict, GAVL_META_DESCRIPTION)
 
@@ -164,6 +206,12 @@ void bg_plugin_info_set_min_overlay_streams(bg_plugin_info_t * inf, int i);
 
 #define bg_plugin_info_get_protocols(inf)                      \
   gavl_dictionary_get_array(&inf->dict, BG_PLUGIN_PROTOCOLS)
+
+#define bg_plugin_info_get_compressions(inf)                       \
+  gavl_dictionary_get_array(&inf->dict, BG_PLUGIN_COMPRESSIONS)
+
+#define bg_plugin_info_get_codec_tags(inf)                    \
+  gavl_dictionary_get_array(&inf->dict, BG_PLUGIN_CODEC_TAGS)
 
 /* */
 
@@ -185,47 +233,63 @@ void bg_plugin_info_set_min_overlay_streams(bg_plugin_info_t * inf, int i);
 #define bg_plugin_info_set_description_nocopy(inf,s)                           \
   gavl_dictionary_set_string_nocopy(&inf->dict, GAVL_META_DESCRIPTION, s)
 
-#define bg_plugin_info_set_mimetypes(inf)  \
+#define bg_plugin_info_get_mimetypes_nc(inf)  \
   gavl_dictionary_get_array_create(&inf->dict, BG_PLUGIN_MIMETYPES)
 
-#define bg_plugin_info_set_extensions(inf)                               \
+#define bg_plugin_info_get_extensions_nc(inf)                               \
   gavl_dictionary_get_array_create(&inf->dict, BG_PLUGIN_EXTENSIONS)
 
-#define bg_plugin_info_set_protocols(inf)                              \
+#define bg_plugin_info_get_protocols_nc(inf)                              \
   gavl_dictionary_get_array_create(&inf->dict, BG_PLUGIN_PROTOCOLS)
+
+#define bg_plugin_info_get_compressions_nc(inf)                               \
+  gavl_dictionary_get_array_create(&inf->dict, BG_PLUGIN_COMPRESSIONS)
+
+#define bg_plugin_info_get_codec_tags_nc(inf)                            \
+  gavl_dictionary_get_array_create(&inf->dict, BG_PLUGIN_CODEC_TAGS)
+
+#define bg_plugin_info_set_module_filename(inf,s) \
+  gavl_dictionary_set_string(&inf->dict, BG_PLUGIN_MODULE_FILENAME, s)
+
+#define bg_plugin_info_set_module_mtime(inf,t)                       \
+  gavl_dictionary_set_long(&inf->dict, BG_PLUGIN_MODULE_MTIME, t)
+
+
+#define bg_plugin_info_get_parameters(inf)                              \
+  gavl_dictionary_get_dictionary(&inf->dict, BG_PLUGIN_PARAMS)
+
+#define bg_plugin_info_get_audio_parameters(inf)                      \
+  gavl_dictionary_get_dictionary(&inf->dict, BG_PLUGIN_AUDIO_PARAMS)
+
+#define bg_plugin_info_get_video_parameters(inf)                        \
+  gavl_dictionary_get_dictionary(&inf->dict, BG_PLUGIN_VIDEO_PARAMS)
+
+#define bg_plugin_info_get_text_parameters(inf)                        \
+  gavl_dictionary_get_dictionary(&inf->dict, BG_PLUGIN_TEXT_PARAMS)
+
+#define bg_plugin_info_get_overlay_parameters(inf)                         \
+  gavl_dictionary_get_dictionary(&inf->dict, BG_PLUGIN_OVERLAY_PARAMS)
+
+#define bg_plugin_info_get_parameters_nc(inf)                      \
+  gavl_dictionary_get_dictionary_create(&inf->dict, BG_PLUGIN_PARAMS)
+
+#define bg_plugin_info_get_audio_parameters_nc(inf)                      \
+  gavl_dictionary_get_dictionary_create(&inf->dict, BG_PLUGIN_AUDIO_PARAMS)
+
+#define bg_plugin_info_get_video_parameters_nc(inf)                        \
+  gavl_dictionary_get_dictionary_create(&inf->dict, BG_PLUGIN_VIDEO_PARAMS)
+
+#define bg_plugin_info_get_text_parameters_nc(inf)                        \
+  gavl_dictionary_get_dictionary_create(&inf->dict, BG_PLUGIN_TEXT_PARAMS)
+
+#define bg_plugin_info_get_overlay_parameters_nc(inf)                         \
+  gavl_dictionary_get_dictionary_create(&inf->dict, BG_PLUGIN_OVERLAY_PARAMS)
+
 
 struct bg_plugin_info_s
   {
   gavl_dictionary_t dict;
-  
-  
-  gavl_codec_id_t * compressions; //!< Compressions, this plugin can handle
-  uint32_t        * codec_tags;   //!< Codec tags, this plugin can handle
-
-  // char * description;     //!< Description of what the plugin does
-
-  char * module_filename; //!< Path of the shared module
-  long   module_time;     //!< Modification time of the shared module, needed internally
-
-  bg_plugin_api_t api;    //!< API of the plugin
-  int index;              //!< Index inside the module. Always 0 for native plugins.
-  
-  bg_plugin_type_t type; //!< Plugin type
-  int flags;             //!< Flags (see \ref plugin_flags)
-  int priority;          //!< Priority (1..10)
-  
   bg_plugin_info_t * next; //!< Used for chaining, never touch this
-
-  bg_parameter_info_t * parameters; //!< Parameters, which can be passed to the plugin
-
-  bg_parameter_info_t * audio_parameters; //!< Parameters, which can be passed to set_audio_parameter
-  bg_parameter_info_t * video_parameters; //!< Parameters, which can be passed to set_video_parameter
-
-  bg_parameter_info_t * text_parameters; //!< Parameters, which can be passed to set_text_parameter
-  bg_parameter_info_t * overlay_parameters; //!< Parameters, which can be passed to set_overlay_parameter
-  
-  char * cmp_name; //!< Name used for alphabetical sorting. Not for external use.
-  
   };
 
 
@@ -516,40 +580,15 @@ void bg_tracks_resolve_locations(const gavl_value_t * src, gavl_array_t * dst, i
 
 /** \ingroup plugin_registry
  *  \brief Set a parameter info for selecting and configuring plugins
- *  \param reg A plugin registry
  *  \param type_mask Mask of all returned types
  *  \param flag_mask Mask of all returned flags
  *  \param ret Where the parameter info will be copied
  *
  */
 
-void bg_plugin_registry_set_parameter_info(bg_plugin_registry_t * reg,
-                                           uint32_t type_mask,
+void bg_plugin_registry_set_parameter_info(uint32_t type_mask,
                                            uint32_t flag_mask,
-                                           bg_parameter_info_t * ret);
-
-
-/** \ingroup plugin_registry
- *  \brief Create a parameter array for encoders
- *  \param reg       A plugin registry
- *  \param stream_type_mask Mask of all stream types to be encoded
- *  \param flag_mask Mask of all returned plugin flags
- *  \returns Parameter array for setting up encoders
- *
- *  Free the returned parameters with
- *  \ref bg_parameter_info_destroy_array
- *
- *  If you create a config section from the returned parameters
- *  (with \ref bg_cfg_section_create_from_parameters or \ref bg_cfg_section_create_items)
- *  the resulting encoding section will contain the complete encoder setup.
- */
-#if 0
-bg_parameter_info_t *
-bg_plugin_registry_create_encoder_parameters(bg_plugin_registry_t * reg,
-                                             uint32_t stream_type_mask,
-                                             uint32_t flag_mask,
-                                             int stream_params);
-#endif
+                                           gavl_dictionary_t * ret);
 
 /** \ingroup plugin_registry
  *  \brief Load an image
@@ -563,38 +602,32 @@ bg_plugin_registry_create_encoder_parameters(bg_plugin_registry_t * reg,
  *  return value
  */
 
-gavl_video_frame_t * bg_plugin_registry_load_image(bg_plugin_registry_t * reg,
-                                                   const char * filename,
+gavl_video_frame_t * bg_plugin_registry_load_image(const char * filename,
                                                    gavl_video_format_t * format,
                                                    gavl_dictionary_t * m);
 
 gavl_video_frame_t *
-bg_plugin_registry_load_image_convert(bg_plugin_registry_t * r,
-                                      const char * filename,
+bg_plugin_registry_load_image_convert(const char * filename,
                                       const gavl_video_format_t * format,
                                       gavl_dictionary_t * m);
 
 
 gavl_video_frame_t * 
-bg_plugin_registry_load_cover(bg_plugin_registry_t * r,
-                              gavl_video_format_t * fmt,
+bg_plugin_registry_load_cover(gavl_video_format_t * fmt,
                               const gavl_dictionary_t * track);
 
 gavl_video_frame_t * 
-bg_plugin_registry_load_cover_full(bg_plugin_registry_t * r,
-                                   gavl_video_format_t * fmt,
+bg_plugin_registry_load_cover_full(gavl_video_format_t * fmt,
                                    const gavl_dictionary_t * track,
                                    int max_width, int max_height,
                                    gavl_pixelformat_t pfmt, int shrink);
 
 gavl_video_frame_t * 
-bg_plugin_registry_load_cover_cnv(bg_plugin_registry_t * r,
-                                  const gavl_video_format_t * fmt,
+bg_plugin_registry_load_cover_cnv(const gavl_video_format_t * fmt,
                                   const gavl_dictionary_t * track);
 
 
-void bg_plugin_registry_get_container_data(bg_plugin_registry_t * plugin_reg,
-                                           gavl_dictionary_t * container,
+void bg_plugin_registry_get_container_data(gavl_dictionary_t * container,
                                            const gavl_dictionary_t * child);
 int
 bg_plugin_registry_extract_embedded_cover(const char * uri,
@@ -614,8 +647,7 @@ bg_plugin_registry_extract_embedded_cover(const char * uri,
  */
 
 void
-bg_plugin_registry_save_image(bg_plugin_registry_t * reg,
-                              const char * filename,
+bg_plugin_registry_save_image(const char * filename,
                               gavl_video_frame_t * frame,
                               const gavl_video_format_t * format,
                               const gavl_dictionary_t * m);
@@ -777,14 +809,12 @@ gavl_dictionary_t * bg_input_plugin_get_media_info(bg_plugin_handle_t * h);
 int bg_input_plugin_get_num_tracks(bg_plugin_handle_t * h);
 gavl_dictionary_t * bg_input_plugin_get_track_info(bg_plugin_handle_t * h, int idx);
 
-const gavl_dictionary_t * bg_plugin_registry_get_src(bg_plugin_registry_t * reg,
-                                                     const gavl_dictionary_t * track,
+const gavl_dictionary_t * bg_plugin_registry_get_src(const gavl_dictionary_t * track,
                                                      int * idx_p);
 
-void bg_plugin_registry_set_state(bg_plugin_registry_t * reg, gavl_dictionary_t * state);
+void bg_plugin_registry_set_state(gavl_dictionary_t * state);
 
-gavl_dictionary_t * bg_plugin_registry_load_media_info(bg_plugin_registry_t * reg,
-                                                       const char * location,
+gavl_dictionary_t * bg_plugin_registry_load_media_info(const char * location,
                                                        int flags);
 
 int bg_plugin_registry_probe_image(const char * filename,

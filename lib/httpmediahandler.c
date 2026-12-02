@@ -215,7 +215,7 @@ static int handle_http_mediafile(bg_http_connection_t * conn, void * data)
     goto go_on;
   
   /* Load media info */
-  mi = bg_plugin_registry_load_media_info(bg_plugin_reg, local_path, 0);
+  mi = bg_plugin_registry_load_media_info(local_path, 0);
   
   if(mi)
     {

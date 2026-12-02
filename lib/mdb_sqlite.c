@@ -1481,7 +1481,7 @@ static int64_t add_child_album(bg_mdb_backend_t * b, gavl_dictionary_t * dict)
   
   album_id = create_object(p, TYPE_ALBUM);
   
-  bg_plugin_registry_get_container_data(bg_plugin_reg, &album_dict, dict);
+  bg_plugin_registry_get_container_data(&album_dict, dict);
 
   gavl_track_set_num_children(&album_dict, 0, 1);
   
@@ -1553,7 +1553,7 @@ static int64_t add_child_tv_show(bg_mdb_backend_t * b, gavl_dictionary_t * episo
   
   show_id = create_object(p, TYPE_TV_SHOW);
 
-  bg_plugin_registry_get_container_data(bg_plugin_reg, &show_dict, episode);
+  bg_plugin_registry_get_container_data(&show_dict, episode);
   
   gavl_track_set_num_children(&show_dict, 1, 0);
   
@@ -1660,7 +1660,7 @@ static int64_t add_child_tv_season(bg_mdb_backend_t * b, gavl_dictionary_t * epi
   
   season_id = create_object(p, TYPE_TV_SEASON);
   
-  bg_plugin_registry_get_container_data(bg_plugin_reg, &season_dict, episode);
+  bg_plugin_registry_get_container_data(&season_dict, episode);
   
   gavl_dictionary_set(season_m, GAVL_META_DATE, gavl_dictionary_get(m, GAVL_META_DATE));
   
@@ -2458,8 +2458,7 @@ static void add_files(bg_mdb_backend_t * b, gavl_array_t * arr, int64_t scan_dir
         {
         gavl_log(GAVL_LOG_INFO, LOG_DOMAIN, "Loading %s", location);
       
-        mi = bg_plugin_registry_load_media_info(bg_plugin_reg,
-                                                location,
+        mi = bg_plugin_registry_load_media_info(location,
                                                 BG_INPUT_FLAG_GET_FORMAT);
         }
       
@@ -2494,8 +2493,7 @@ static void add_files(bg_mdb_backend_t * b, gavl_array_t * arr, int64_t scan_dir
       if(!is_blacklisted(location))
         {
         gavl_log(GAVL_LOG_INFO, LOG_DOMAIN, "Loading %s", location);
-        mi = bg_plugin_registry_load_media_info(bg_plugin_reg,
-                                                location,
+        mi = bg_plugin_registry_load_media_info(location,
                                                 BG_INPUT_FLAG_GET_FORMAT);
         
         }

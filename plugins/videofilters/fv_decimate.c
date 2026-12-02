@@ -371,6 +371,7 @@ set_format(decimate_priv_t * vp, const gavl_video_format_t * format)
       vp->sad_func = vp->dsp_funcs->sad_8;
       break;
     case GAVL_PIXELFORMAT_NONE:
+    case GAVL_PIXELFORMAT_EXTENDED:
       break;
     }
   vp->frame = gavl_video_frame_create(&vp->format);

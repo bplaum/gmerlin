@@ -237,7 +237,7 @@ static void thread_func(bg_http_connection_t * conn, void * priv, int format)
 
   /* We don't load anything except the primary location */
   
-  if(!(src = bg_plugin_registry_get_src(bg_plugin_reg, &track, &uri_idx)) ||
+  if(!(src = bg_plugin_registry_get_src(&track, &uri_idx)) ||
      (uri_idx > 0) ||
      !(location = gavl_strdup(gavl_dictionary_get_string(src, GAVL_META_URI))))
     {

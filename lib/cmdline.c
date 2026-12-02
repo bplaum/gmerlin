@@ -140,10 +140,12 @@ static const char ansi_underline[] = { 27, '[', '4', 'm', '\0' };
 static const char ansi_normal[] = { 27, '[', '0', 'm', '\0' };
 static const char ansi_bold[] = { 27, '[', '1', 'm', '\0' };
 
+#if 0
 static void print_string(FILE * out, const char * str)
   {
   fprintf(out, "%s", str);
   }
+#endif
 
 static void print_bold(FILE * out, char * str)
   {
@@ -519,9 +521,159 @@ char ** bg_cmdline_get_locations_from_args(int * argc, char *** _argv)
   return ret;
   }
 
+static void print_default(FILE * f, const gavl_dictionary_t * param)
+  {
+  char * str;
+  
+  const gavl_value_t * val = gavl_dictionary_get(param, GAVL_PARAMETER_DEFAULT);
+  
+  if(!val)
+    {
+    fprintf(f, "\n");
+    }
+  str = gavl_value_to_string(val);
+  fprintf(f, "%s\n", str);
+  free(str);
+  }
 
+static void print_range(FILE * f, const gavl_dictionary_t * param)
+  {
+  const gavl_value_t * min;
+  const gavl_value_t * max;
+  
+  min = gavl_dictionary_get(param, GAVL_PARAMETER_MIN);
+  max = gavl_dictionary_get(param, GAVL_PARAMETER_MAX);
+
+  if(min && max)
+    {
+    char * min_str;
+    char * max_str;
+    min_str = gavl_value_to_string(min);
+    max_str = gavl_value_to_string(max);
+    
+    fprintf(f, "Range: %s - %s\n", min_str, max_str);
+    free(min_str);
+    free(max_str);
+    }
+  
+  }
+
+static void print_help_params_sub(FILE * f,
+                                  int indent,
+                                  const gavl_dictionary_t * parameters)
+  {
+  int i;
+  int num = gavl_parameter_num_params(parameters);
+  for(i = 0; i < num; i++)
+    {
+    int flags;
+    gavl_parameter_type_t type;
+    const gavl_dictionary_t * param =
+      gavl_parameter_get_param(parameters, i);
+
+    type = gavl_parameter_info_get_type(param);
+    flags = gavl_parameter_info_get_flags(param);
+
+    if((flags & GAVL_PARAMETER_HIDE_DIALOG) ||
+       (type == GAVL_PARAMETER_SECTION))
+      continue;
+
+    printf("%s=", gavl_dictionary_get_string(param, GAVL_META_NAME));
+    
+    switch(type)
+      {
+      case GAVL_PARAMETER_SECTION: //!< Dummy type
+        break;
+      case GAVL_PARAMETER_CHECKBUTTON: //!< Bool
+        printf("1|0");
+        print_default(f, param);
+        break;
+      case GAVL_PARAMETER_INT: //!< Integer spinbutton
+      case GAVL_PARAMETER_SLIDER_INT: //!< Integer slider
+        {
+        printf("int");
+        print_default(f, param);
+        print_range(f, param);
+        
+        }
+        break;
+      case GAVL_PARAMETER_FLOAT: //!< Float spinbutton
+      case GAVL_PARAMETER_SLIDER_FLOAT: //!< Float slider
+        {
+        printf("float");
+        print_default(f, param);
+        print_range(f, param);
+        }
+        break;
+      case GAVL_PARAMETER_STRING: //!< String (one line only)
+      case GAVL_PARAMETER_STRING_HIDDEN: //!< Encrypted string (displays as ***)
+        {
+        printf("str");
+        print_default(f, param);
+        }
+        break;
+      case GAVL_PARAMETER_STRINGLIST: //!< Popdown menu with string values
+        {
+        printf("str");
+        }
+        break;
+      case GAVL_PARAMETER_COLOR_RGB: //!< RGB Color
+        {
+        printf("r,g,b (0.0 - 1.0)");
+        print_default(f, param);
+        }
+        break;
+      case GAVL_PARAMETER_COLOR_RGBA: //!< RGBA Color
+        printf("r,g,b,a (0.0 - 1.0)");
+        print_default(f, param);
+        break;
+      case GAVL_PARAMETER_FONT: //!< Font (contains fontconfig compatible fontname)
+        {
+        printf("fontname");
+        print_default(f, param);
+        break;
+        }
+      case GAVL_PARAMETER_FILE: //!< File
+        {
+        printf("filename");
+        print_default(f, param);
+        break;
+        }
+      case GAVL_PARAMETER_DIRECTORY: //!< Directory
+        {
+        printf("directory");
+        print_default(f, param);
+        break;
+        }
+      case GAVL_PARAMETER_MULTI_MENU: //!< Menu with config- and infobutton
+        {
+        break;
+        }
+        break;
+      case GAVL_PARAMETER_MULTI_LIST: //!< List with config- and infobutton
+        break;
+      case GAVL_PARAMETER_MULTI_CHAIN: //!< Several subitems (including suboptions) can be arranged in a chain
+        break;
+      case GAVL_PARAMETER_TIME: //!< Time
+        break;
+      case GAVL_PARAMETER_POSITION: //!< Position (x/y coordinates, scaled 0..1)
+        printf("x,y (0.0 - 1.0)");
+        break;
+      case GAVL_PARAMETER_BUTTON: //!< Pressing the button causes set_parameter to be called with NULL value
+        break;
+      case GAVL_PARAMETER_DIRLIST: //!< List of directories
+        break;
+      case GAVL_PARAMETER_STRING_MULTILINE: //!< String (multiple lines)
+        break;
+      }
+    }
+  }
+
+
+
+#if 0
 static void print_help_parameters(int indent,
-                                  const bg_parameter_info_t * parameters)
+                                  const gavl_dictionary_t * parameters)
   {
   int i = 0;
   int j;
@@ -854,10 +1006,13 @@ static void print_help_parameters(int indent,
     }
   
   }
+#endif
 
-void bg_cmdline_print_help_parameters(const bg_parameter_info_t * parameters)
+void bg_cmdline_print_help_params(const gavl_dictionary_t * parameters)
   {
-  print_help_parameters(0, parameters);
+  FILE * out = stdout;
+
+  print_help_params_sub(out, 0, parameters);
   }
 
 void bg_cmdline_init(const bg_cmdline_app_data_t * data)

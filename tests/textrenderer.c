@@ -130,7 +130,7 @@ int main(int argc, char ** argv)
   /* Save png */
   bg_plugins_init();
 
-  bg_plugin_registry_save_image(bg_plugin_reg, "text.png", ovl,
+  bg_plugin_registry_save_image("text.png", ovl,
                                 &ovl_format, NULL);
   
   bg_plugins_cleanup();

@@ -240,7 +240,7 @@ bg_plugin_info_t * bg_rb_plugin_get_info()
   bg_plugin_info_t * ret;
   
   ret = bg_plugin_info_create(&rb_plugin.common);
-  protocols = bg_plugin_info_set_protocols(ret);
+  protocols = bg_plugin_info_get_protocols_nc(ret);
   gavl_string_array_add(protocols, RB_PROTOCOL);
   return ret;
   }

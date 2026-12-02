@@ -98,7 +98,7 @@ int main(int argc, char ** argv)
   bg_plugins_init();
   
   /* Load url */
-  if((mi = bg_plugin_registry_load_media_info(bg_plugin_reg, argv[1], input_flags)))
+  if((mi = bg_plugin_registry_load_media_info(argv[1], input_flags)))
     {
     gavl_dictionary_dump(mi, 0);
     gavl_dictionary_destroy(mi);

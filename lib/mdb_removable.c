@@ -121,7 +121,7 @@ static void add(bg_mdb_backend_t * b, const char * uri, const char * klass, cons
   removable_t * r = b->priv;
 
   id = gavl_sprintf("/removable-%"PRId64, ++r->removable_counter);
-  ret = bg_plugin_registry_load_media_info(bg_plugin_reg, uri, 0);
+  ret = bg_plugin_registry_load_media_info(uri, 0);
   bg_mdb_container_set_backend(ret, MDB_BACKEND_REMOVABLE);
   
   ret_m = gavl_dictionary_get_dictionary_create(ret, GAVL_META_METADATA);

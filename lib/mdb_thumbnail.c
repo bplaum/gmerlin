@@ -65,9 +65,7 @@ static int make_thumbnail(bg_mdb_t * mdb, int64_t image_id,
 
   if(!(*f))
     {
-    *f = bg_plugin_registry_load_image(bg_plugin_reg,
-                                           filename,
-                                           format, metadata);
+    *f = bg_plugin_registry_load_image(filename, format, metadata);
     
     if(!(*f))
       {

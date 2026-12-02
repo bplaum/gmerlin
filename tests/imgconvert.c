@@ -145,8 +145,7 @@ int main(int argc, char ** argv)
 
   /* Load input image */
 
-  in_frame = bg_plugin_registry_load_image(bg_plugin_reg,
-                                           files[0],
+  in_frame = bg_plugin_registry_load_image(files[0],
                                            &in_format, &metadata);
   if(!in_frame)
     {

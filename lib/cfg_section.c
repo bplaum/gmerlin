@@ -267,8 +267,7 @@ static void do_apply(const gavl_dictionary_t * section,
     a.callback_data = callback_data;
     gavl_dictionary_foreach(section, apply_func, &a);
     }
-  if(terminate)
-    func(callback_data, NULL, NULL);
+  func(callback_data, NULL, NULL);
   }
 
 void bg_cfg_section_apply(const gavl_dictionary_t * section,
@@ -279,13 +278,52 @@ void bg_cfg_section_apply(const gavl_dictionary_t * section,
   do_apply(section, infos, func, callback_data, 1);
   }
 
-void bg_cfg_section_apply_noterminate(gavl_dictionary_t * section,
-                                      const bg_parameter_info_t * infos,
-                                      bg_set_parameter_func_t func,
-                                      void * callback_data)
+static void apply_params(const gavl_dictionary_t * section,
+                         const gavl_dictionary_t * params,
+                         bg_set_parameter_func_t func,
+                         void * callback_data)
   {
-  do_apply(section, infos, func, callback_data, 0);
+  int i, num;
+  const char * name;
+  const gavl_value_t * val;
+  const gavl_dictionary_t * dict;
+  num = gavl_parameter_num_params(params);
+  
+  for(i = 0; i < num; i++)
+    {
+    if(!(dict = gavl_parameter_get_param(params, i)))
+      break;
+
+    name = gavl_dictionary_get_string(dict, GAVL_META_NAME);
+    
+    /* Set value from section */
+    if((val = gavl_dictionary_get(section, name)) ||
+       (val = gavl_dictionary_get(dict, GAVL_PARAMETER_DEFAULT)))
+      func(callback_data, name, val);
+    }
   }
+
+void bg_cfg_section_apply_params(const gavl_dictionary_t * section,
+                                 const gavl_dictionary_t * params,
+                                 bg_set_parameter_func_t func,
+                                 void * callback_data)
+
+  {
+  int i, num;
+  const gavl_dictionary_t * dict;
+  num = gavl_parameter_num_sections(params);
+
+  for(i = 0; i < num; i++)
+    {
+    if(!(dict = gavl_parameter_get_section(params, i)))
+      break;
+    apply_params(section, dict, func, callback_data);
+    }
+
+  apply_params(section, params, func, callback_data);
+  func(callback_data, NULL, NULL);
+  }
+
 
 /* Get parameter values, return 0 if no such entry */
 

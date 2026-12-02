@@ -159,7 +159,7 @@ static int handle_config_message(void * data, gavl_msg_t * msg)
 
           param_parent =
             gavl_parameter_get_param_by_name(section->ctx.params,
-                                             gtk_widget_get_name(section->config_widget));
+                                             gtk_widget_get_name(section->config_widget), NULL);
           
           if(section->flags & FLAG_DIALOG_ADD)
             {
@@ -638,7 +638,7 @@ static void set_widget(GtkWidget * w, const gavl_value_t * val)
       
       section = get_section(w);
 
-      param = gavl_parameter_get_param_by_name(section->ctx.params, gtk_widget_get_name(w));
+      param = gavl_parameter_get_param_by_name(section->ctx.params, gtk_widget_get_name(w), NULL);
       
       for(i = 0; i < arr->num_entries; i++)
         {
@@ -646,7 +646,7 @@ static void set_widget(GtkWidget * w, const gavl_value_t * val)
            !(name = gavl_dictionary_get_string(dict, BG_CFG_TAG_NAME)))
           continue;
         
-        opt = gavl_parameter_get_option_by_name(param, name);
+        opt = gavl_parameter_get_option_by_name(param, name, NULL);
         
         if(!(label = gavl_dictionary_get_string(opt, GAVL_META_LABEL)))
           label = name;
@@ -799,7 +799,7 @@ static void multilist_config_callback(GtkWidget * dummy, gpointer data)
 
   name = gtk_widget_get_name(w);
   
-  param = gavl_parameter_get_param_by_name(section->ctx.params, name);
+  param = gavl_parameter_get_param_by_name(section->ctx.params, name, NULL);
   label = gavl_dictionary_get_string(param, GAVL_META_LABEL);
   
   if(!label)
@@ -807,7 +807,7 @@ static void multilist_config_callback(GtkWidget * dummy, gpointer data)
 
   item_name = bg_gtk_simple_list_get_name(w, selected);
 
-  item = gavl_parameter_get_option_by_name(param, item_name);
+  item = gavl_parameter_get_option_by_name(param, item_name, NULL);
 
   label = gavl_dictionary_get_string(item, GAVL_META_LABEL);
   if(!label)
@@ -853,7 +853,7 @@ static void multichain_add_callback(GtkWidget * dummy, gpointer data)
   
   name = gtk_widget_get_name(w);
   
-  if(!(param = gavl_parameter_get_param_by_name(section->ctx.params, name)))
+  if(!(param = gavl_parameter_get_param_by_name(section->ctx.params, name, NULL)))
     {
     fprintf(stderr, "No param found %s\n", name);
     gavl_dictionary_dump(section->ctx.params, 2);
@@ -926,7 +926,7 @@ static void multimenu_config_callback(GtkWidget * dummy, gpointer data)
 
   section = get_section(w);
   
-  if(!(param = gavl_parameter_get_param_by_name(section->ctx.params, name)) ||
+  if(!(param = gavl_parameter_get_param_by_name(section->ctx.params, name, NULL)) ||
      !(opt = gavl_parameter_get_option(param, idx)))
     return;
   
@@ -1054,7 +1054,7 @@ static void multimenu_callback(GObject *object, GParamSpec *pspec, gpointer user
   //  fprintf(stderr, "multimenu_callback: %d\n", idx);
   section = get_section(w);
 
-  if((opt = gavl_parameter_get_param_by_name(section->ctx.params, name)) &&
+  if((opt = gavl_parameter_get_param_by_name(section->ctx.params, name, NULL)) &&
      (opt = gavl_parameter_get_option(opt, idx)))
     {
     val = widget_get_value(w);
